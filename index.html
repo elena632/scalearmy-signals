@@ -1,0 +1,329 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scale Army — Hiring Signals</title><style>
+:root{--bg:#f6f1e7;--panel:#fff;--ink:#14233b;--muted:#71695b;--line:#e7e0d2;--primary:#14477a;--primary-soft:#e6eef6;--navy:#0e2a4b;--accent:#e2711d;--accent-dark:#c85f13;--beige:#efe6d3;--green:#16803a;--green-soft:#d9f2e0;--red:#c02626;--red-soft:#fbe2e2;--purple:#5b3f86;--shadow:0 1px 2px rgba(14,42,75,.06),0 4px 16px rgba(14,42,75,.07)}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+.app{display:flex;min-height:100vh}
+.sidebar{width:220px;background:var(--navy);color:#cbd5e1;flex-shrink:0;position:sticky;top:0;height:100vh;padding:20px 14px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 8px 18px;color:#fff;font-weight:700;font-size:16px}
+.brand .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#e2711d,#f0a04a);display:flex;align-items:center;justify-content:center}
+.nav-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;cursor:pointer;color:#cbd5e1;font-weight:500}
+.nav-item:hover{background:rgba(255,255,255,.06);color:#fff}.nav-item.active{background:var(--primary);color:#fff}
+.sidebar-foot{margin-top:auto;font-size:12px;color:#64748b;padding:10px 12px;border-top:1px solid rgba(255,255,255,.08)}
+.main{flex:1;min-width:0}
+.topbar{background:var(--panel);border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:20}
+.topbar h1{font-size:18px;margin:0;flex:1}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12.5px}.chip b{color:var(--ink)}
+.content{padding:22px 26px 60px;max-width:1150px}
+.stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+.stat .n{font-size:24px;font-weight:700}.stat .l{color:var(--muted);font-size:12px;margin-top:2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);margin-bottom:18px}
+.card-h{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.card-h h2{font-size:15px;margin:0;flex:1}
+.card-b{padding:16px 18px}
+.muted{color:var(--muted);font-size:12.5px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.filters input,.filters select{padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
+.search{flex:1;min-width:220px}.toggle{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:11px 16px;border-bottom:1px solid var(--line);background:#faf6ee}
+td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-child td{border-bottom:none}
+.co{font-weight:600}.co small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
+.b-eng{background:var(--primary-soft);color:#1e40af}.b-mkt{background:#fdecd9;color:var(--accent-dark)}.b-fresh{background:var(--green-soft);color:#166534}.b-exp{background:#ece6d8;color:#8a8168}.b-other{background:#eceef2;color:#475569}
+.rankb{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:7px;font-size:11px;font-weight:700}
+.rankb .rn{width:15px;height:15px;border-radius:50%;background:rgba(255,255,255,.6);display:inline-flex;align-items:center;justify-content:center;font-size:10px}
+.r1,.r2{background:var(--green-soft);color:#14612f}.r3,.r4{background:var(--primary-soft);color:#1e40af}.r5,.r6{background:#fbedd0;color:#8a5a12}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn:hover{background:var(--bg)}.btn.primary{background:var(--accent);border-color:var(--accent);color:#3a1c05}.btn.sm{padding:6px 11px;font-size:12px}.btn.ghost{border-color:transparent;background:transparent;color:var(--primary)}
+.back{color:var(--primary);cursor:pointer;font-weight:600;font-size:13px;display:inline-flex;gap:6px;margin-bottom:14px}
+.co-head{display:flex;gap:16px;align-items:flex-start}
+.co-logo{width:52px;height:52px;border-radius:12px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;flex-shrink:0}
+.jobcard{border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow:hidden}
+.jobcard.exp{opacity:.6}
+.jobcard-h{padding:13px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;background:#fbfaf6}
+.jobcard-h:hover{background:var(--primary-soft)}.jobcard-h .jt{font-weight:600;font-size:14px}
+.ppl{padding:4px 16px 12px}
+.prow{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line)}
+.prow:first-child{border-top:none}
+.av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#3f6ea3,#1d456f);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0}
+.pname{font-weight:600;font-size:13px}.ptitle{color:var(--muted);font-size:12px}
+.enr{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.enr.ok{background:var(--green-soft);color:#166534}.enr.miss{background:var(--red-soft);color:#991b1b}
+.contactline{font-size:12px;color:var(--muted);margin-top:2px}
+.screen{display:none}.screen.active{display:block}
+.pass{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:#fff}
+.pass h4{margin:0 0 4px;font-size:13.5px}
+.upz{border:2px dashed #c9bfa6;border-radius:10px;padding:16px;text-align:center;color:var(--muted);background:#fbf8f1;margin:8px 0;font-size:12.5px;cursor:pointer}
+.upz b{color:var(--accent-dark)}
+.passfoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;margin-top:6px}
+.bar-row{display:flex;align-items:center;gap:12px;margin-bottom:10px}.bar-lab{width:150px;font-size:13px}
+.bar-track{flex:1;background:var(--bg);border-radius:7px;height:22px;overflow:hidden}
+.bar-fill{height:100%;border-radius:7px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-size:11px;font-weight:600;background:var(--purple)}
+@media(max-width:900px){.stat-grid{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><div class="app">
+<aside class="sidebar"><div class="brand"><span class="logo">⚡</span> Scale Army</div>
+  <div class="nav-item active" data-nav="board"><span>📋</span> Today's Board</div>
+  <div class="nav-item" data-nav="allco"><span>🏢</span> Companies</div>
+  <div class="nav-item" data-nav="contacts"><span>👥</span> Contacts</div>
+  <div class="nav-item" data-nav="jobposts"><span>📰</span> Job Posts</div>
+  <div class="nav-item" data-nav="upload"><span>⬆️</span> Import / Enrich</div>
+  <div class="nav-item" data-nav="analytics"><span>📊</span> Analytics</div>
+  <div class="sidebar-foot">RevOps · Elena<br><span style="color:#64748b">Last import: —</span></div></aside>
+<div class="main"><div class="topbar"><h1 id="ptitle">Today's Board</h1>
+  <div class="chip">🏢 <b id="cStat">0</b> companies</div><div class="chip">👤 <b id="pStat">0</b> contacts</div>
+  <button class="btn primary sm" onclick="exportFiltered()">⬇ Export contacts</button></div>
+<div class="content">
+
+<section id="board" class="screen active">
+  <div class="stat-grid" id="stats"></div>
+  <div class="card"><div class="card-h"><h2>Companies hiring — ICP fit</h2><span class="muted" id="subcount"></span></div>
+    <div class="card-h"><div class="filters" style="width:100%">
+      <input class="search" id="q" placeholder="🔍 Search company…" oninput="renderList()">
+      <select id="catf" onchange="renderList()"><option value="">All categories</option><option>Engineering / AI</option><option>Marketing</option><option>Product</option><option>Design</option><option>Customer Success</option><option>Operations</option></select>
+      <select id="dayf" onchange="renderList()"><option value="">All days</option></select>
+      <label class="toggle"><input type="checkbox" id="freshOnly" onchange="renderList()"> Fresh only (≤15d)</label></div></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Company</th><th>Size</th><th>Hiring</th><th>Contacts</th><th>Fresh</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+</section>
+
+<section id="company" class="screen">
+  <span class="back" onclick="go('board')">← Back to board</span>
+  <div class="card"><div class="card-b"><div class="co-head">
+    <div class="co-logo" id="cLogo">C</div>
+    <div style="flex:1"><h2 style="margin:0;font-size:19px" id="cName"></h2><div class="muted" id="cMeta"></div><div style="margin-top:6px" id="cLinks"></div></div>
+    <button class="btn sm" onclick="exportCompany(cc._i)">⬇ Export contacts</button>
+  </div></div></div>
+  <div class="card"><div class="card-h"><h2>Job posts & the people to call</h2><span class="muted">fresh first · click a post to focus its people</span></div>
+    <div class="card-b" id="cJobs"></div></div>
+</section>
+
+<section id="job" class="screen">
+  <span class="back" id="jBack">← Back to company</span>
+  <div class="card"><div class="card-b">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px" id="jTitle"></h2><span id="jBadges"></span></div>
+    <div class="muted" id="jMeta"></div></div></div>
+  <div class="card"><div class="card-h"><h2>🤖 People to call — ranked 1–8</h2><span class="muted" id="jCount"></span>
+    <button class="btn primary sm" style="margin-left:auto" onclick="exportJob()">⬇ Export these</button></div>
+    <div id="jPeople"></div></div>
+</section>
+
+<section id="upload" class="screen">
+  <div class="card"><div class="card-h"><h2>⬆️ Daily import & enrichment</h2></div><div class="card-b">
+    <div class="pass"><h4>1 · Scraper files</h4><div class="muted">Drop any mix of Indeed / LinkedIn / Wellfound. I merge, de-dupe, and ICP-filter.</div>
+      <div class="upz" onclick="alert('(Mockup) file picker')">📄 <b>Drop scraper CSVs</b></div></div>
+    <div class="pass"><h4>2 · Clay people file</h4><div class="muted">Export companies → run Clay Find People → drop the result back. I match each person to the right job post and rank them.</div>
+      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Clay people CSV</b></div></div>
+    <h4 style="margin:18px 0 6px">3 · Contact enrichment — three separate passes</h4>
+    <div class="muted" style="margin-bottom:10px">Each pass only works the people still missing a number. I ask which tool each file came from, so Analytics can tell you which tool wins.</div>
+    <div class="pass"><h4>Pass 1</h4>
+      <div class="filters" style="margin-bottom:4px"><label class="muted">Which tool did this file come from?</label>
+        <select><option>LeadMagic</option><option>Prospero</option><option>People Data Labs</option><option>Apollo</option><option>Other…</option></select></div>
+      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Pass 1 results</b></div>
+      <div class="passfoot"><span class="enr ok" id="p1found">—</span><span class="enr miss" id="p1miss">—</span><button class="btn ghost sm" onclick="alert('(Demo) downloads the still-missing people for Pass 2')">⬇ Missing → Pass 2</button></div></div>
+    <div class="pass"><h4>Pass 2</h4>
+      <div class="filters" style="margin-bottom:4px"><label class="muted">Which tool?</label>
+        <select><option>Prospero</option><option>LeadMagic</option><option>People Data Labs</option><option>Apollo</option><option>Other…</option></select></div>
+      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Pass 2 results</b></div>
+      <div class="passfoot"><span class="enr ok" id="p2found">—</span><span class="enr miss" id="p2miss">—</span><button class="btn ghost sm" onclick="alert('(Demo) downloads the still-missing for Pass 3')">⬇ Missing → Pass 3</button></div></div>
+    <div class="pass"><h4>Pass 3</h4>
+      <div class="filters" style="margin-bottom:4px"><label class="muted">Which tool?</label>
+        <select><option>People Data Labs</option><option>LeadMagic</option><option>Prospero</option><option>Apollo</option><option>Other…</option></select></div>
+      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Pass 3 results</b></div>
+      <div class="passfoot"><span class="enr ok" id="p3found">—</span><span class="enr miss" id="p3miss">—</span></div></div>
+  </div></div>
+  <div class="card"><div class="card-h"><h2>🗂 Import log</h2><span class="muted">every file you've given me, by day, step & tool</span></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Step</th><th>File name</th><th>Tool</th><th>Rows</th><th>Result</th></tr></thead><tbody id="logRows"></tbody></table></div></div>
+</section>
+
+<section id="analytics" class="screen">
+  <div class="stat-grid" id="aStats"></div>
+  <div class="card"><div class="card-h"><h2>📞 Numbers found by tool</h2><span class="muted">which tool is giving you the most</span></div>
+    <div class="card-b" id="toolBars"></div></div>
+  <div class="card"><div class="card-h"><h2>Hit rate — of the people each tool was given</h2></div>
+    <div class="card-b" id="hitBars"></div></div>
+</section>
+
+<section id="allco" class="screen">
+  <div class="card"><div class="card-h"><h2>All companies</h2><span class="muted" id="allcoCount"></span>
+    <input class="search" id="qco" placeholder="🔍 Search company…" oninput="renderCompanies()" style="max-width:260px;margin-left:auto"></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Company</th><th>Size</th><th>Hiring</th><th>Contacts</th><th>Fresh</th><th>Captured</th><th></th></tr></thead><tbody id="allcoRows"></tbody></table></div></div>
+</section>
+
+<section id="contacts" class="screen">
+  <div class="card"><div class="card-h"><h2>All contacts</h2><span class="muted" id="ctCount"></span>
+    <input class="search" id="qct" placeholder="🔍 Search name, title, company…" oninput="renderContacts()" style="max-width:280px">
+    <select id="ctfilter" onchange="renderContacts()"><option value="">All</option><option value="has">Has a number</option><option value="miss">Missing number</option></select>
+    <button class="btn primary sm" onclick="exportAllContacts()">⬇ Export all</button></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Rank</th><th>Title</th><th>Company</th><th>Website</th><th>Phone</th><th>Email</th><th>Found by</th><th>Job post</th><th>Job post URL</th><th>Day</th></tr></thead><tbody id="ctRows"></tbody></table></div></div>
+</section>
+
+<section id="jobposts" class="screen">
+  <div class="muted" style="margin-bottom:10px">Click a bucket below to see those posts.</div>
+  <div class="stat-grid" style="grid-template-columns:repeat(3,1fr)" id="jpStats"></div>
+  <div class="card"><div class="card-h"><h2 id="jpTitle">Job posts</h2><span class="muted" id="jpCount"></span></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Job post</th><th>Company</th><th>Category</th><th>Posted</th><th>Age</th></tr></thead><tbody id="jpRows"></tbody></table></div></div>
+</section>
+
+</div></div></div>
+<script>
+const SB_URL='https://lgilrejwfixeolfkiemy.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxnaWxyZWp3Zml4ZW9sZmtpZW15Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MDc1MzQsImV4cCI6MjExMTI4MzUzNH0.oOZgZK5E2rGxtewdrDh8ARpz1DjbY-oeVND0Bd8Fp2o';
+const TIER={1:'Top boss',2:'Dept leader',3:'COO',4:'HR / Talent',5:'Dept manager',6:'Gatekeeper'};
+let DB={analytics:{attempt:{1:0,2:0,3:0},found:{1:0,2:0,3:0},missing:0,total:0},log:[],stats:{total_roles:0,dropped:'—'}};
+let companies=[];
+const catMap={'engineering_ai':'Engineering / AI','marketing':'Marketing','product':'Product','design':'Design','cs':'Customer Success','ops':'Operations','other':'Other'};
+const catBadge=l=>{const m={'Engineering / AI':'b-eng','Marketing':'b-mkt'};return `<span class="badge ${m[l]||'b-other'}">${l}</span>`};
+const rankBadge=r=>`<span class="rankb r${r}"><span class="rn">${r}</span>${TIER[r]}</span>`;
+const enrPill=p=>p.pass?`<span class="enr ok">✓ Pass ${p.pass} · ${p.tool}</span>`:`<span class="enr miss">Still missing</span>`;
+function renderStats(){
+  const fresh=companies.reduce((a,c)=>a+c.fresh_count,0), ppl=companies.reduce((a,c)=>a+c.people.length,0);
+  document.getElementById('stats').innerHTML=[['Companies hiring',companies.length],['Fresh roles (≤15d)',fresh],['Total open roles',DB.stats.total_roles],['Contacts mapped',ppl],['Dropped (off-ICP)',DB.stats.dropped]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  document.getElementById('cStat').textContent=companies.length; document.getElementById('pStat').textContent=ppl;
+}
+function catMix(c){const s=[...new Set(c.jobs.map(j=>catMap[j.category]))];return s.slice(0,2).map(catBadge).join(' ')+(s.length>2?` <span class="muted">+${s.length-2}</span>`:'')}
+function getFiltered(){
+  const q=document.getElementById('q').value.toLowerCase(),cf=document.getElementById('catf').value,fo=document.getElementById('freshOnly').checked,dy=document.getElementById('dayf').value;
+  return companies.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!cf||c.jobs.some(j=>catMap[j.category]===cf))&&(!fo||c.fresh_count>0)&&(!dy||c.captured===dy));
+}
+function renderList(){
+  let list=getFiltered();
+  document.getElementById('subcount').textContent=`${list.length} companies`;
+  document.getElementById('rows').innerHTML=list.map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):(c.industry||'')}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td>${c.fresh_count?`<span class="badge b-fresh">${c.fresh_count} fresh</span>`:'<span class="muted">—</span>'}</td><td><span class="btn ghost sm">Open →</span></td></tr>`).join('')||`<tr><td colspan="6" class="muted" style="padding:30px;text-align:center">${companies.length?'No companies match your filters.':'📭 No data yet — send Claude your scraper CSVs in the chat, and this board fills in automatically.'}</td></tr>`;
+  renderStats();
+}
+let cc=null;
+function miniPerson(p){return `<div class="prow"><div class="av">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div><div style="flex:1"><div class="pname">${p.name} ${rankBadge(p.rank)}</div><div class="ptitle">${p.title}</div></div><div style="text-align:right">${enrPill(p)}<div class="contactline">${p.phone?('📞 '+p.phone+(p.valid?' ✓':' ✗')):'📞 —'} &nbsp; ${p.email?'✉️ ✓':'✉️ —'}</div></div></div>`}
+function openCo(i){
+  const c=companies[i]; cc=c;
+  document.getElementById('cLogo').textContent=c.name[0];
+  document.getElementById('cName').textContent=c.name;
+  document.getElementById('cMeta').textContent=`${c.size} employees · from ${c.sources.join(' + ')}${c.industry?' · '+c.industry:''} · ${c.people.length} contacts mapped`;
+  document.getElementById('cLinks').innerHTML=c.website?`<a class="btn ghost sm" href="${c.website.startsWith('http')?c.website:'https://'+c.website}" target="_blank">🌐 ${c.website.replace(/^https?:\/\//,'')}</a>`:'<span class="muted" style="font-size:12px">website: look up in Clay</span>';
+  document.getElementById('cJobs').innerHTML=c.jobs.map(j=>`
+    <div class="jobcard ${j.fresh?'':'exp'}">
+      <div class="jobcard-h" onclick="openJob(${i},${j.idx})"><span class="jt">${j.title}</span>${catBadge(catMap[j.category])}
+        ${j.fresh?`<span class="badge b-fresh">${j.days}d ago</span>`:`<span class="badge b-exp">Expired</span>`}
+        <span class="muted" style="margin-left:auto">${j.people.length} people to call →</span></div>
+      <div class="ppl">${j.people.map(pi=>miniPerson(c.people[pi])).join('')}</div>
+    </div>`).join('');
+  go('company'); document.getElementById('ptitle').textContent=c.name;
+}
+function fullPerson(p){return `<div class="prow" style="padding:14px 18px;border-top:1px solid var(--line)"><div class="av" style="width:42px;height:42px;font-size:14px">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
+  <div style="flex:1"><div class="pname" style="font-size:14px">${p.name} ${rankBadge(p.rank)}</div><div class="ptitle">${p.title}</div>
+  <div class="contactline">${p.email?'✉️ '+p.email:'✉️ no email yet'} &nbsp;·&nbsp; ${p.phone?'📞 '+p.phone+(p.valid?' · ✓ Trestle':' · ✗ unvalidated'):'📞 no number yet'} &nbsp;·&nbsp; 🔗 ${p.li}</div></div>
+  <div style="text-align:right">${enrPill(p)}</div></div>`}
+function openJob(ci,ji){
+  const c=companies[ci], j=c.jobs[ji]; cc=c;
+  document.getElementById('jTitle').textContent=j.title;
+  document.getElementById('jBadges').innerHTML=catBadge(catMap[j.category])+' '+(j.fresh?`<span class="badge b-fresh">${j.days}d ago</span>`:'<span class="badge b-exp">Expired</span>');
+  document.getElementById('jMeta').textContent=`${c.name} · ${c.size} employees · posted ${j.posted||'—'} · from ${j.source}`;
+  const ppl=j.people.map(pi=>c.people[pi]).sort((a,b)=>a.rank-b.rank);
+  document.getElementById('jCount').textContent=`${ppl.length} people`;
+  document.getElementById('jPeople').innerHTML=ppl.map(fullPerson).join('');
+  document.getElementById('jBack').onclick=()=>openCo(ci);
+  go('job'); document.getElementById('ptitle').textContent=j.title;
+  window._jobexport=ppl.map(p=>[c.name,j.title,p.name,p.title,'#'+p.rank+' '+TIER[p.rank],p.email,p.phone,p.valid?'validated':'',p.li]);
+}
+function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');window.scrollTo(0,0);if(id==='board'){renderList();document.getElementById('ptitle').textContent="Today's Board";}if(id==='allco')renderCompanies();if(id==='contacts')renderContacts();if(id==='jobposts')renderJobposts();}
+function renderCompanies(){
+  const q=(document.getElementById('qco').value||'').toLowerCase();
+  const list=companies.filter(c=>!q||c.name.toLowerCase().includes(q));
+  document.getElementById('allcoCount').textContent=list.length+' companies';
+  document.getElementById('allcoRows').innerHTML=list.map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):(c.industry||'')}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td>${c.fresh_count?`<span class="badge b-fresh">${c.fresh_count}</span>`:'<span class="muted">—</span>'}</td><td class="muted">${c.captured}</td><td><span class="btn ghost sm">Open →</span></td></tr>`).join('');
+}
+function allContacts(){const out=[];companies.forEach(c=>{const byName={};c.jobs.forEach(j=>j.people.forEach(pi=>{const p=c.people[pi];(byName[p.name]=byName[p.name]||{p,jobs:[]}).jobs.push(j);}));Object.values(byName).forEach(o=>{o.jobs.sort((a,b)=>a.days-b.days);out.push({p:o.p,c,primary:o.jobs[0]});});});return out;}
+function renderContacts(){
+  const q=(document.getElementById('qct').value||'').toLowerCase(),fl=document.getElementById('ctfilter').value;
+  let list=allContacts();
+  if(q)list=list.filter(x=>(x.p.name+' '+x.p.title+' '+x.c.name).toLowerCase().includes(q));
+  if(fl==='has')list=list.filter(x=>x.p.phone);if(fl==='miss')list=list.filter(x=>!x.p.phone);
+  list.sort((a,b)=>a.p.rank-b.p.rank);
+  document.getElementById('ctCount').textContent=list.length+' contacts';
+  const web=u=>u?(u.startsWith('http')?u:'https://'+u):'';
+  document.getElementById('ctRows').innerHTML=list.slice(0,800).map(x=>`<tr class="clk" onclick="openCo(${x.c._i})">
+    <td class="co">${x.p.name}</td>
+    <td>${rankBadge(x.p.rank)}</td>
+    <td>${x.p.title}</td>
+    <td>${x.c.name}</td>
+    <td>${x.c.website?`<a href="${web(x.c.website)}" target="_blank" onclick="event.stopPropagation()">${x.c.website.replace(/^https?:\/\//,'').replace(/\/$/,'')}</a>`:'<span class="muted">—</span>'}</td>
+    <td>${x.p.phone?x.p.phone+(x.p.valid?' <span class="badge b-fresh">✓</span>':''):'<span class="muted">—</span>'}</td>
+    <td>${x.p.email?'✓':'<span class="muted">—</span>'}</td>
+    <td>${x.p.tool?`<span class="badge b-other">${x.p.tool}</span>`:'<span class="muted">missing</span>'}</td>
+    <td>${x.primary.title}</td>
+    <td>${x.primary.url?`<a href="${x.primary.url}" target="_blank" onclick="event.stopPropagation()">View ↗</a>`:'<span class="muted">—</span>'}</td>
+    <td class="muted">${x.c.captured}</td></tr>`).join('');
+}
+function exportAllContacts(){const rows=[EHEAD];companies.forEach(c=>perCompanyRows(c).forEach(r=>rows.push(r)));dl(rows,'all_contacts.csv');}
+function jpBucketOf(j){if(!j.fresh)return 'expired';if(j.days<=7)return 'fresh7';return 'fresh14';}
+let jpBucket='fresh7';
+function setBucket(b){jpBucket=b;renderJobposts();}
+const JPLAB={fresh7:'Active · 0–7 days',fresh14:'Active · 7–14 days',expired:'Expired · 15+ days'};
+function renderJobposts(){
+  const all=[];companies.forEach(c=>c.jobs.forEach(j=>all.push({j,c})));
+  const counts={fresh7:0,fresh14:0,expired:0};all.forEach(({j})=>counts[jpBucketOf(j)]++);
+  document.getElementById('jpStats').innerHTML=['fresh7','fresh14','expired'].map(b=>`<div class="stat" style="cursor:pointer;${jpBucket===b?'outline:2px solid var(--accent);outline-offset:-1px':''}" onclick="setBucket('${b}')"><div class="n">${counts[b]}</div><div class="l">${JPLAB[b]}</div></div>`).join('');
+  const list=all.filter(({j})=>jpBucketOf(j)===jpBucket).sort((a,b)=>a.j.days-b.j.days);
+  document.getElementById('jpTitle').textContent=JPLAB[jpBucket];
+  document.getElementById('jpCount').textContent=list.length+' posts';
+  document.getElementById('jpRows').innerHTML=list.map(({j,c})=>`<tr class="clk" onclick="openJob(${c._i},${j.idx})"><td class="co">${j.title}</td><td>${c.name}</td><td>${catBadge(catMap[j.category])}</td><td class="muted">${j.posted||'—'}</td><td>${j.days>900?'no date':j.days+'d'} ${j.fresh?'<span class="badge b-fresh">active</span>':'<span class="badge b-exp">expired</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted" style="padding:24px;text-align:center">No posts in this bucket.</td></tr>';
+}
+document.querySelectorAll('[data-nav]').forEach(el=>el.addEventListener('click',()=>{document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));el.classList.add('active');go(el.dataset.nav);document.getElementById('ptitle').textContent={board:"Today's Board",allco:'Companies',contacts:'Contacts',jobposts:'Job Posts',upload:'Import / Enrich',analytics:'Analytics'}[el.dataset.nav];}));
+// log + analytics
+function renderMeta(){
+document.getElementById('logRows').innerHTML=DB.log.length?DB.log.map(r=>`<tr><td>${r.date}</td><td>${r.step}</td><td class="co" style="font-weight:400">${r.file}</td><td><span class="badge b-other">${r.tool}</span></td><td>${r.rows}</td><td class="muted">${r.result}</td></tr>`).join(''):'<tr><td colspan="6" class="muted" style="padding:20px;text-align:center">No files imported yet.</td></tr>';
+const A=DB.analytics, tools={1:'LeadMagic',2:'Prospero',3:'People Data Labs'};
+const got=A.found[1]+A.found[2]+A.found[3], pct=A.total?Math.round(got/A.total*100):0;
+document.getElementById('aStats').innerHTML=[['Contacts total',A.total],['Got a number',got+(A.total?' ('+pct+'%)':'')],['Still missing',A.missing],['LeadMagic found',A.found[1]],['Best hit-rate',A.total?'LeadMagic':'—']].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+const maxF=Math.max(A.found[1],A.found[2],A.found[3],1);
+document.getElementById('toolBars').innerHTML=[1,2,3].map(p=>`<div class="bar-row"><div class="bar-lab">${tools[p]} (Pass ${p})</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(A.found[p]/maxF*100)}%">${A.found[p]}</div></div></div>`).join('')+(A.total?`<p class="muted">LeadMagic is finding the most numbers — keep it as Pass 1.</p>`:`<p class="muted">No enrichment data yet — this fills in after your first run.</p>`);
+document.getElementById('hitBars').innerHTML=[1,2,3].map(p=>{const hr=A.attempt[p]?Math.round(A.found[p]/A.attempt[p]*100):0;return `<div class="bar-row"><div class="bar-lab">${tools[p]}</div><div class="bar-track"><div class="bar-fill" style="width:${hr}%">${hr}% (${A.found[p]}/${A.attempt[p]})</div></div></div>`}).join('');
+function setx(id,v){const e=document.getElementById(id);if(e)e.textContent=v;}
+setx('p1found',A.found[1]+' found');setx('p1miss',(A.attempt[1]-A.found[1])+' still missing');
+setx('p2found',A.found[2]+' found');setx('p2miss',(A.attempt[2]-A.found[2])+' still missing');
+setx('p3found',A.found[3]+' found');setx('p3miss',A.missing+' still missing after 3 passes');
+}
+function dl(rows,name){const csv=rows.map(r=>r.map(x=>`"${String(x||'').replace(/"/g,'""')}"`).join(',')).join('\n');const b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
+function exportJob(){dl([['Company','Job Post','Name','Title','Rank','Email','Phone','Phone status','LinkedIn'],...(window._jobexport||[])],'people_for_post.csv')}
+const EHEAD=['Captured day','Company','Website','Size','Job posts','Name','Title','Rank','Email','Phone','Phone status','LinkedIn','Found via'];
+function perCompanyRows(c){
+  const byName={};
+  c.jobs.forEach(j=>j.people.forEach(pi=>{const p=c.people[pi];(byName[p.name]=byName[p.name]||{p,posts:new Set()}).posts.add(j.title);}));
+  return Object.values(byName).sort((a,b)=>a.p.rank-b.p.rank).map(({p,posts})=>[c.captured,c.name,c.website,c.size,[...posts].join(' | '),p.name,p.title,'#'+p.rank+' '+TIER[p.rank],p.email,p.phone,p.valid?'validated':(p.phone?'unvalidated':''),p.li,p.pass?('Pass '+p.pass+' · '+p.tool):'missing']);
+}
+function exportFiltered(){
+  const rows=[EHEAD]; getFiltered().forEach(c=>perCompanyRows(c).forEach(r=>rows.push(r)));
+  const dy=document.getElementById('dayf').value;
+  dl(rows, dy?('contacts_'+dy+'.csv'):'contacts_all_days.csv');
+}
+function exportCompany(i){const c=companies[i];dl([EHEAD,...perCompanyRows(c)],'contacts_'+c.name.replace(/[^a-z0-9]+/gi,'_')+'.csv');}
+function populateDay(){const days=[...new Set(companies.map(c=>c.captured))].filter(Boolean).sort().reverse();const sel=document.getElementById('dayf');if(sel)sel.innerHTML='<option value="">All days</option>'+days.map(d=>`<option value="${d}">${d}</option>`).join('');}
+function daysSince(d){if(!d)return 999;const dt=new Date(d+'T00:00:00Z');return Math.floor((Date.now()-dt.getTime())/86400000);}
+async function sbGet(path){const r=await fetch(SB_URL+'/rest/v1/'+path,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+async function load(){
+  document.getElementById('rows').innerHTML='<tr><td colspan="6" class="muted" style="padding:30px;text-align:center">Loading from your database…</td></tr>';
+  try{
+    const [cos,jobs,cons,links,log]=await Promise.all([sbGet('companies?select=*&limit=10000'),sbGet('job_postings?select=*&limit=20000'),sbGet('contacts?select=*&limit=20000'),sbGet('job_contacts?select=*&limit=50000'),sbGet('import_log?select=*&order=created_at.desc&limit=200')]);
+    const byco={};
+    cos.forEach(c=>{byco[c.co_key]={name:c.name,website:c.website||'',size:c.size||'—',industry:c.industry||'',captured:c.captured_date||'',sources:(c.sources||'').split(',').filter(Boolean),jobs:[],people:[],_pk:{}};});
+    cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null});co._pk[ct.contact_key]=idx;});
+    const jbk={};
+    jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
+    links.forEach(l=>{const jb=jbk[l.job_key];if(!jb)return;const pidx=jb.co._pk[l.contact_key];if(pidx!==undefined)jb.job.people.push(pidx);});
+    const comps=Object.values(byco);
+    comps.forEach(c=>{c.jobs.sort((a,b)=>(a.fresh===b.fresh)?a.days-b.days:(a.fresh?-1:1));c.jobs.forEach((j,i)=>j.idx=i);c.fresh_count=c.jobs.filter(j=>j.fresh).length;c.total=c.jobs.length;});
+    comps.sort((a,b)=>(b.fresh_count-a.fresh_count)||(b.total-a.total)||a.name.localeCompare(b.name));
+    companies=comps.map((c,i)=>({...c,_i:i}));
+    let total=0,f1=0,f2=0,f3=0,miss=0;
+    companies.forEach(c=>c.people.forEach(p=>{total++;if(p.pass===1)f1++;else if(p.pass===2)f2++;else if(p.pass===3)f3++;else miss++;}));
+    DB.analytics={attempt:{1:total,2:total-f1,3:total-f1-f2},found:{1:f1,2:f2,3:f3},missing:miss,total:total};
+    DB.log=log.map(r=>({date:r.log_date||'',step:r.step||'',file:r.file_name||'',tool:r.tool||'',rows:r.rows||0,result:r.result||''}));
+    DB.stats={total_roles:companies.reduce((a,c)=>a+c.total,0),dropped:'—'};
+    populateDay();renderList();renderMeta();
+  }catch(e){
+    document.getElementById('rows').innerHTML='<tr><td colspan="6" style="padding:30px;text-align:center;color:var(--red)">Could not reach the database ('+e.message+'). Make sure the project is live and the schema was run.</td></tr>';
+  }
+}
+load();
+</script></body></html>
