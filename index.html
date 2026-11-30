@@ -149,6 +149,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
     <div class="muted" style="margin-bottom:12px">You can also delete individual companies on the <b>Companies</b> tab and individual job posts on the <b>Job Posts</b> tab (look for the 🗑 button on each row).</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn" onclick="mergeDupes()" style="border:1px solid var(--line)">🧩 Merge duplicate contacts</button>
+      <button class="btn" onclick="resetExported()" style="border:1px solid var(--line)">↺ Reset “exported” marks</button>
       <button class="btn" onclick="delExpired()" style="border:1px solid var(--line)">Delete all expired job posts (15+ days)</button>
       <button class="btn" onclick="clearAllData()" style="border:1px solid #b8402f;color:#fff;background:#b8402f">⚠️ Clear ALL data (start over)</button>
     </div>
@@ -176,8 +177,10 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
   <div class="card"><div class="card-h"><h2>All contacts</h2><span class="muted" id="ctCount"></span>
     <input class="search" id="qct" placeholder="🔍 Search name, title, company…" oninput="renderContacts()" style="max-width:240px">
     <select id="ctfilter" onchange="renderContacts()"><option value="">All</option><option value="has">Has a number</option><option value="miss">Missing number</option></select>
+    <select id="ctExp" onchange="renderContacts()"><option value="">Exported + new</option><option value="new">New only (not sent)</option><option value="done">Already sent</option></select>
     <select id="ctDate" onchange="renderContacts()"><option value="">Any posted date</option></select>
-    <button class="btn primary sm" onclick="exportOutreach()">⬇ Export for outreach</button></div>
+    <button class="btn primary sm" onclick="exportNew()">⬇ Export new to CRM</button>
+    <button class="btn sm" onclick="exportAllOutreach()" style="border:1px solid var(--line)">Export all</button></div>
     <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Rank</th><th>Title</th><th>Company</th><th>Website</th><th>Phone</th><th>Email</th><th>Found by</th><th>Job post</th><th>Job post URL</th><th>Posted</th></tr></thead><tbody id="ctRows"></tbody></table></div></div>
 </section>
 
@@ -288,20 +291,22 @@ function renderCompanies(){
 function allContacts(){const out=[];companies.forEach(c=>{const jbp={};c.jobs.forEach(j=>j.people.forEach(pi=>{(jbp[pi]=jbp[pi]||[]).push(j);}));c.people.forEach((p,pi)=>{const jobs=(jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days);out.push({p,c,jobs});});});return out;}
 function pickJob(x,dt){if(dt)return x.jobs.find(j=>j.posted===dt)||null;return x.jobs[0]||null;}
 function filteredContacts(){
-  const q=(document.getElementById('qct').value||'').toLowerCase(),fl=document.getElementById('ctfilter').value,dt=(document.getElementById('ctDate')||{}).value||'';
+  const q=(document.getElementById('qct').value||'').toLowerCase(),fl=document.getElementById('ctfilter').value,dt=(document.getElementById('ctDate')||{}).value||'',ex=(document.getElementById('ctExp')||{}).value||'';
   let list=allContacts();
   if(q)list=list.filter(x=>(x.p.name+' '+x.p.title+' '+x.c.name).toLowerCase().includes(q));
   if(fl==='has')list=list.filter(x=>x.p.phone);if(fl==='miss')list=list.filter(x=>!x.p.phone);
+  if(ex==='new')list=list.filter(x=>!x.p.exported);if(ex==='done')list=list.filter(x=>x.p.exported);
   if(dt)list=list.filter(x=>x.jobs.some(j=>j.posted===dt));
   list.sort((a,b)=>a.p.rank-b.p.rank);
   return {list,dt};
 }
 function renderContacts(){
   const {list,dt}=filteredContacts();
-  document.getElementById('ctCount').textContent=list.length+' contacts';
+  var nNew=list.filter(x=>!x.p.exported).length;
+  document.getElementById('ctCount').textContent=list.length+' contacts'+(nNew?' · '+nNew+' new':'');
   const web=u=>u?(u.startsWith('http')?u:'https://'+u):'';
   document.getElementById('ctRows').innerHTML=list.slice(0,1500).map(x=>{const j=pickJob(x,dt);return `<tr class="clk" onclick="openCo(${x.c._i})">
-    <td class="co">${x.p.name}</td>
+    <td class="co">${x.p.name}${x.p.exported?' <span class="badge b-other" style="font-size:9px" title="Already sent to CRM">sent</span>':''}</td>
     <td>${rankBadge(x.p.rank)}</td>
     <td>${x.p.title}</td>
     <td>${x.c.name}</td>
@@ -314,11 +319,18 @@ function renderContacts(){
     <td class="muted">${j?(j.posted||'—'):'—'}</td></tr>`;}).join('')||'<tr><td colspan="11" class="muted" style="padding:24px;text-align:center">No contacts match these filters.</td></tr>';
 }
 const OUTHEAD=['Job post title','Job post URL','Company','Company website','Person name','Person title','Person email','Person phone'];
-function exportOutreach(){
+function outreachRows(list,dt){const rows=[OUTHEAD];list.forEach(x=>{const j=pickJob(x,dt);rows.push([j?cleanTitle(j.title):'',j&&j.url?j.url:'',x.c.name,x.c.website||'',x.p.name,x.p.title,x.p.email||'',x.p.phone||'']);});return rows;}
+function exportAllOutreach(){const {list,dt}=filteredContacts();dl(outreachRows(list,dt),dt?('outreach_'+dt+'.csv'):'outreach_all.csv');}
+async function exportNew(){
   const {list,dt}=filteredContacts();
-  const rows=[OUTHEAD];
-  list.forEach(x=>{const j=pickJob(x,dt);rows.push([j?cleanTitle(j.title):'',j&&j.url?j.url:'',x.c.name,x.c.website||'',x.p.name,x.p.title,x.p.email||'',x.p.phone||'']);});
-  dl(rows,dt?('outreach_'+dt+'.csv'):'outreach_all.csv');
+  const fresh=list.filter(x=>!x.p.exported);
+  if(!fresh.length){alert('No new contacts to export — everything matching these filters has already been sent to your CRM.\n\n(Use “Export all” if you want to re-export, or the “Already sent” filter to see what was sent.)');return;}
+  dl(outreachRows(fresh,dt),dt?('outreach_new_'+dt+'.csv'):'outreach_new_'+new Date().toISOString().slice(0,10)+'.csv');
+  // mark these as sent so they won't come up next time
+  var now=new Date().toISOString();
+  var marks=fresh.map(function(x){return {contact_key:x.p.ckey,exported_at:now};}).filter(function(m){return m.contact_key;});
+  try{ if(marks.length){await sbWrite('contacts',marks,'contact_key');await load();} }
+  catch(e){ alert('Exported the file, but could not mark them as sent: '+e.message+'\n\nIf it mentions a column, run add_export_tracking.sql in Supabase once.'); }
 }
 function populatePosted(){var dts=[];companies.forEach(c=>c.jobs.forEach(j=>{if(j.posted)dts.push(j.posted);}));dts=[...new Set(dts)].sort().reverse();var sel=document.getElementById('ctDate');if(sel){var cur=sel.value;sel.innerHTML='<option value="">Any posted date</option>'+dts.map(d=>`<option value="${d}">Posted ${d}</option>`).join('');sel.value=cur;}}
 function jpBucketOf(j){if(!j.fresh)return 'expired';if(j.days<=7)return 'fresh7';return 'fresh14';}
@@ -374,6 +386,7 @@ async function delCompany(ck,name){if(!confirm('Delete "'+name+'" and ALL its jo
 async function delJob(jk,title){if(!confirm('Delete this job post?\n\n'+title))return;try{await sbDelete('job_postings','job_key',[jk]);await load();}catch(e){delFail(e);}}
 async function delExpired(){var exp=[];companies.forEach(c=>c.jobs.forEach(j=>{if(!j.fresh&&j.job_key)exp.push(j.job_key);}));if(!exp.length){alert('No expired job posts (15+ days old) to delete.');return;}if(!confirm('Delete all '+exp.length+' expired job posts (15+ days old)? This cannot be undone.'))return;try{await sbDelete('job_postings','job_key',exp);await load();}catch(e){delFail(e);}}
 async function clearAllData(){if(!confirm('⚠️ Delete EVERYTHING — all companies, job posts, and contacts?\n\nThis wipes the whole database and cannot be undone.'))return;if(!confirm('Are you sure? This is your last chance to cancel.'))return;try{await sbDeleteAll('companies','co_key');await sbDeleteAll('import_log','id');await load();alert('Done — all data cleared. You can re-upload clean files in Step 1.');}catch(e){delFail(e);}}
+async function resetExported(){if(!confirm('Mark ALL contacts as “not yet exported” again?\n\nUse this only if you need to re-send everyone to your CRM.'))return;try{var r=await sbFetch('/rest/v1/contacts?contact_key=not.is.null',{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({exported_at:null})});if(!r.ok)throw new Error(r.status+': '+(await r.text()).slice(0,120));await load();alert('Done — every contact can be exported as new again.');}catch(e){delFail(e);}}
 async function mergeDupes(){
   if(!confirm('Scan all your contacts and merge duplicates of the same person into one?\n\nIt keeps every phone and email you already have — it only removes empty duplicate rows. Cannot be undone.'))return;
   try{
@@ -416,7 +429,7 @@ async function load(){
     const [cos,jobs,cons,links,log]=await Promise.all([sbGet('companies?select=*&limit=10000'),sbGet('job_postings?select=*&limit=20000'),sbGet('contacts?select=*&limit=20000'),sbGet('job_contacts?select=*&limit=50000'),sbGet('import_log?select=*&order=created_at.desc&limit=200')]);
     const byco={};
     cos.forEach(c=>{byco[c.co_key]={co_key:c.co_key,name:c.name,website:c.website||'',size:c.size||'—',industry:c.industry||'',captured:c.captured_date||'',sources:(c.sources||'').split(',').filter(Boolean),jobs:[],people:[],_pk:{}};});
-    cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null});co._pk[ct.contact_key]=idx;});
+    cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({ckey:ct.contact_key,name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null,exported:!!ct.exported_at});co._pk[ct.contact_key]=idx;});
     const jbk={};
     jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,job_key:j.job_key,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
     links.forEach(l=>{const jb=jbk[l.job_key];if(!jb)return;const pidx=jb.co._pk[l.contact_key];if(pidx!==undefined)jb.job.people.push(pidx);});
