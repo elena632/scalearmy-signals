@@ -166,16 +166,19 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 
 <section id="allco" class="screen">
   <div class="card"><div class="card-h"><h2>All companies</h2><span class="muted" id="allcoCount"></span>
-    <input class="search" id="qco" placeholder="🔍 Search company…" oninput="renderCompanies()" style="max-width:260px;margin-left:auto"></div>
+    <input class="search" id="qco" placeholder="🔍 Search company…" oninput="renderCompanies()" style="max-width:220px;margin-left:auto">
+    <select id="coFilter" onchange="renderCompanies()"><option value="">All companies</option><option value="has">Has contacts</option><option value="none">No contacts yet</option></select>
+    <button class="btn primary sm" onclick="exportCompanies()">⬇ Export list</button></div>
     <div style="overflow-x:auto"><table><thead><tr><th>Company</th><th>Size</th><th>Hiring</th><th>Contacts</th><th>Fresh</th><th>Captured</th><th></th><th></th></tr></thead><tbody id="allcoRows"></tbody></table></div></div>
 </section>
 
 <section id="contacts" class="screen">
   <div class="card"><div class="card-h"><h2>All contacts</h2><span class="muted" id="ctCount"></span>
-    <input class="search" id="qct" placeholder="🔍 Search name, title, company…" oninput="renderContacts()" style="max-width:280px">
+    <input class="search" id="qct" placeholder="🔍 Search name, title, company…" oninput="renderContacts()" style="max-width:240px">
     <select id="ctfilter" onchange="renderContacts()"><option value="">All</option><option value="has">Has a number</option><option value="miss">Missing number</option></select>
-    <button class="btn primary sm" onclick="exportAllContacts()">⬇ Export all</button></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Rank</th><th>Title</th><th>Company</th><th>Website</th><th>Phone</th><th>Email</th><th>Found by</th><th>Job post</th><th>Job post URL</th><th>Day</th></tr></thead><tbody id="ctRows"></tbody></table></div></div>
+    <select id="ctDate" onchange="renderContacts()"><option value="">Any posted date</option></select>
+    <button class="btn primary sm" onclick="exportOutreach()">⬇ Export for outreach</button></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Rank</th><th>Title</th><th>Company</th><th>Website</th><th>Phone</th><th>Email</th><th>Found by</th><th>Job post</th><th>Job post URL</th><th>Posted</th></tr></thead><tbody id="ctRows"></tbody></table></div></div>
 </section>
 
 <section id="jobposts" class="screen">
@@ -262,35 +265,62 @@ function openJob(ci,ji){
   window._jobexport=ppl.map(p=>[c.name,j.title,p.name,p.title,'#'+p.rank+' '+TIER[p.rank],p.email,p.phone,p.valid?'validated':'',p.li]);
 }
 function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');window.scrollTo(0,0);if(id==='board'){renderList();document.getElementById('ptitle').textContent="Today's Board";}if(id==='allco')renderCompanies();if(id==='contacts')renderContacts();if(id==='jobposts')renderJobposts();}
+function filteredCompanies(){
+  const q=(document.getElementById('qco').value||'').toLowerCase(),f=(document.getElementById('coFilter')||{}).value||'';
+  let list=companies.filter(c=>!q||c.name.toLowerCase().includes(q));
+  if(f==='has')list=list.filter(c=>c.people.length>0);
+  if(f==='none')list=list.filter(c=>c.people.length===0);
+  return list;
+}
+function showCo(f){var sel=document.getElementById('coFilter');if(sel)sel.value=f;go('allco');renderCompanies();}
+function exportCompanies(){
+  const list=filteredCompanies();
+  const H=['Company','Website','Size','Open roles','Contacts','Job titles','Job post URLs'];
+  const rows=[H];list.forEach(c=>{rows.push([c.name,c.website||'',c.size,c.jobs.length,c.people.length,c.jobs.map(j=>cleanTitle(j.title)).join(' | '),c.jobs.map(j=>j.url||'').filter(Boolean).join(' | ')]);});
+  dl(rows,'companies_list.csv');
+}
 function renderCompanies(){
-  const q=(document.getElementById('qco').value||'').toLowerCase();
-  const list=companies.filter(c=>!q||c.name.toLowerCase().includes(q));
+  const list=filteredCompanies();
   document.getElementById('allcoCount').textContent=list.length+' companies';
   document.getElementById('allcoRows').innerHTML=list.map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):(c.industry||'')}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td>${c.fresh_count?`<span class="badge b-fresh">${c.fresh_count}</span>`:'<span class="muted">—</span>'}</td><td class="muted">${c.captured}</td><td><span class="btn ghost sm">Open →</span></td><td><button class="btn sm" title="Delete company" onclick="event.stopPropagation();delCompany('${(c.co_key||'').replace(/'/g,"\\'")}',this.closest('tr').querySelector('.co').firstChild.textContent)" style="border:1px solid #e5b4b4;color:#b8402f">🗑</button></td></tr>`).join('');
 }
-function allContacts(){const out=[];companies.forEach(c=>{const byName={};c.jobs.forEach(j=>j.people.forEach(pi=>{const p=c.people[pi];(byName[p.name]=byName[p.name]||{p,jobs:[]}).jobs.push(j);}));Object.values(byName).forEach(o=>{o.jobs.sort((a,b)=>a.days-b.days);out.push({p:o.p,c,primary:o.jobs[0]});});});return out;}
-function renderContacts(){
-  const q=(document.getElementById('qct').value||'').toLowerCase(),fl=document.getElementById('ctfilter').value;
+// one entry per PERSON (not per job link), carrying ALL their linked job posts
+function allContacts(){const out=[];companies.forEach(c=>{const jbp={};c.jobs.forEach(j=>j.people.forEach(pi=>{(jbp[pi]=jbp[pi]||[]).push(j);}));c.people.forEach((p,pi)=>{const jobs=(jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days);out.push({p,c,jobs});});});return out;}
+function pickJob(x,dt){if(dt)return x.jobs.find(j=>j.posted===dt)||null;return x.jobs[0]||null;}
+function filteredContacts(){
+  const q=(document.getElementById('qct').value||'').toLowerCase(),fl=document.getElementById('ctfilter').value,dt=(document.getElementById('ctDate')||{}).value||'';
   let list=allContacts();
   if(q)list=list.filter(x=>(x.p.name+' '+x.p.title+' '+x.c.name).toLowerCase().includes(q));
   if(fl==='has')list=list.filter(x=>x.p.phone);if(fl==='miss')list=list.filter(x=>!x.p.phone);
+  if(dt)list=list.filter(x=>x.jobs.some(j=>j.posted===dt));
   list.sort((a,b)=>a.p.rank-b.p.rank);
+  return {list,dt};
+}
+function renderContacts(){
+  const {list,dt}=filteredContacts();
   document.getElementById('ctCount').textContent=list.length+' contacts';
   const web=u=>u?(u.startsWith('http')?u:'https://'+u):'';
-  document.getElementById('ctRows').innerHTML=list.slice(0,800).map(x=>`<tr class="clk" onclick="openCo(${x.c._i})">
+  document.getElementById('ctRows').innerHTML=list.slice(0,1500).map(x=>{const j=pickJob(x,dt);return `<tr class="clk" onclick="openCo(${x.c._i})">
     <td class="co">${x.p.name}</td>
     <td>${rankBadge(x.p.rank)}</td>
     <td>${x.p.title}</td>
     <td>${x.c.name}</td>
     <td>${x.c.website?`<a href="${web(x.c.website)}" target="_blank" onclick="event.stopPropagation()">${x.c.website.replace(/^https?:\/\//,'').replace(/\/$/,'')}</a>`:'<span class="muted">—</span>'}</td>
-    <td>${x.p.phone?x.p.phone+(x.p.valid?' <span class="badge b-fresh">✓</span>':''):'<span class="muted">—</span>'}</td>
+    <td>${x.p.phone?x.p.phone:'<span class="muted">—</span>'}</td>
     <td>${x.p.email?'✓':'<span class="muted">—</span>'}</td>
-    <td>${x.p.tool?`<span class="badge b-other">${x.p.tool}</span>`:'<span class="muted">missing</span>'}</td>
-    <td>${x.primary.title}</td>
-    <td>${x.primary.url?`<a href="${x.primary.url}" target="_blank" onclick="event.stopPropagation()">View ↗</a>`:'<span class="muted">—</span>'}</td>
-    <td class="muted">${x.c.captured}</td></tr>`).join('');
+    <td>${x.p.tool?`<span class="badge b-other">${x.p.tool}</span>`:'<span class="muted">—</span>'}</td>
+    <td>${j?j.title:'<span class="muted">—</span>'}</td>
+    <td>${j&&j.url?`<a href="${j.url}" target="_blank" onclick="event.stopPropagation()">View ↗</a>`:'<span class="muted">—</span>'}</td>
+    <td class="muted">${j?(j.posted||'—'):'—'}</td></tr>`;}).join('')||'<tr><td colspan="11" class="muted" style="padding:24px;text-align:center">No contacts match these filters.</td></tr>';
 }
-function exportAllContacts(){const rows=[EHEAD];companies.forEach(c=>perCompanyRows(c).forEach(r=>rows.push(r)));dl(rows,'all_contacts.csv');}
+const OUTHEAD=['Job post title','Job post URL','Company','Company website','Person name','Person title','Person email','Person phone'];
+function exportOutreach(){
+  const {list,dt}=filteredContacts();
+  const rows=[OUTHEAD];
+  list.forEach(x=>{const j=pickJob(x,dt);rows.push([j?cleanTitle(j.title):'',j&&j.url?j.url:'',x.c.name,x.c.website||'',x.p.name,x.p.title,x.p.email||'',x.p.phone||'']);});
+  dl(rows,dt?('outreach_'+dt+'.csv'):'outreach_all.csv');
+}
+function populatePosted(){var dts=[];companies.forEach(c=>c.jobs.forEach(j=>{if(j.posted)dts.push(j.posted);}));dts=[...new Set(dts)].sort().reverse();var sel=document.getElementById('ctDate');if(sel){var cur=sel.value;sel.innerHTML='<option value="">Any posted date</option>'+dts.map(d=>`<option value="${d}">Posted ${d}</option>`).join('');sel.value=cur;}}
 function jpBucketOf(j){if(!j.fresh)return 'expired';if(j.days<=7)return 'fresh7';return 'fresh14';}
 let jpBucket='fresh7';
 function setBucket(b){jpBucket=b;renderJobposts();}
@@ -310,7 +340,7 @@ function renderMeta(){
 document.getElementById('logRows').innerHTML=DB.log.length?DB.log.map(r=>`<tr><td>${r.date}</td><td>${r.step}</td><td class="co" style="font-weight:400">${r.file}</td><td><span class="badge b-other">${r.tool}</span></td><td>${r.rows}</td><td class="muted">${r.result}</td></tr>`).join(''):'<tr><td colspan="6" class="muted" style="padding:20px;text-align:center">No files imported yet.</td></tr>';
 const A=DB.analytics, CV=DB.coverage||{companies:0,withPpl:0,noPpl:0,over10:0,avg:0};
 const pPct=A.total?Math.round(A.withPhone/A.total*100):0, ePct=A.total?Math.round(A.withEmail/A.total*100):0;
-document.getElementById('aStats').innerHTML=[['Companies',CV.companies],['Companies with contacts',CV.withPpl],['Companies with no one found',CV.noPpl],['Companies with 10+ contacts',CV.over10],['Avg contacts / company',CV.avg.toFixed(1)],['Contacts total',A.total],['Have a phone',A.withPhone+(A.total?' ('+pPct+'%)':'')],['Have an email',A.withEmail+(A.total?' ('+ePct+'%)':'')]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+document.getElementById('aStats').innerHTML=[['Companies',CV.companies,"showCo('')"],['Companies with contacts',CV.withPpl,"showCo('has')"],['Companies with no one found',CV.noPpl,"showCo('none')"],['Companies with 10+ contacts',CV.over10],['Avg contacts / company',CV.avg.toFixed(1)],['Contacts total',A.total],['Have a phone',A.withPhone+(A.total?' ('+pPct+'%)':'')],['Have an email',A.withEmail+(A.total?' ('+ePct+'%)':'')]].map(([l,n,oc])=>`<div class="stat"${oc?` onclick="${oc}" style="cursor:pointer"`:''}><div class="n">${n}</div><div class="l">${l}${oc?' <span style="color:var(--accent);font-size:11px">→</span>':''}</div></div>`).join('');
 const tf=A.toolFound||{}, names=Object.keys(tf).sort((a,b)=>tf[b]-tf[a]), maxF=Math.max(1,...names.map(n=>tf[n]));
 document.getElementById('toolBars').innerHTML=names.length?names.map(n=>`<div class="bar-row"><div class="bar-lab">${n}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(tf[n]/maxF*100)}%">${tf[n]}</div></div></div>`).join(''):`<p class="muted">No phone numbers found yet — this fills in after you upload enrichment files.</p>`;
 document.getElementById('hitBars').innerHTML=[['Missing a phone',A.missPhone],['Missing an email',A.missEmail]].map(([l,n])=>{const pm=A.total?Math.round(n/A.total*100):0;return `<div class="bar-row"><div class="bar-lab">${l}</div><div class="bar-track"><div class="bar-fill" style="width:${pm}%">${n}</div></div></div>`}).join('')+`<p class="muted">Use “Download contacts still missing phone / email” in Import / Enrich to chase these with another tool.</p>`;
@@ -323,16 +353,17 @@ function clayRowsFromCompanies(){var rows=[CLAYHEAD];companies.forEach(function(
 function downloadClay(){if(!companies.length){alert('Load your scraper files first (Step 1), then download.');return;}dl(clayRowsFromCompanies(),'clay_find_people_'+new Date().toISOString().slice(0,10)+'.csv');}
 const EHEAD=['Captured day','Company','Website','Size','Job posts','Name','Title','Rank','Email','Phone','Phone status','LinkedIn','Found via'];
 function perCompanyRows(c){
-  const byName={};
-  c.jobs.forEach(j=>j.people.forEach(pi=>{const p=c.people[pi];(byName[p.name]=byName[p.name]||{p,posts:new Set()}).posts.add(j.title);}));
-  return Object.values(byName).sort((a,b)=>a.p.rank-b.p.rank).map(({p,posts})=>[c.captured,c.name,c.website,c.size,[...posts].join(' | '),p.name,p.title,'#'+p.rank+' '+TIER[p.rank],p.email,p.phone,p.phone?'has number':'',p.li,p.tool||(p.phone?'found':'missing')]);
+  const jbp={};c.jobs.forEach(j=>j.people.forEach(pi=>{(jbp[pi]=jbp[pi]||[]).push(j);}));
+  return c.people.map((p,pi)=>({p,j:((jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days)[0]||null)}))
+    .sort((a,b)=>a.p.rank-b.p.rank)
+    .map(({p,j})=>[j?cleanTitle(j.title):'',j&&j.url?j.url:'',c.name,c.website||'',p.name,p.title,p.email||'',p.phone||'']);
 }
 function exportFiltered(){
-  const rows=[EHEAD]; getFiltered().forEach(c=>perCompanyRows(c).forEach(r=>rows.push(r)));
+  const rows=[OUTHEAD]; getFiltered().forEach(c=>perCompanyRows(c).forEach(r=>rows.push(r)));
   const dy=document.getElementById('dayf').value;
-  dl(rows, dy?('contacts_'+dy+'.csv'):'contacts_all_days.csv');
+  dl(rows, dy?('contacts_'+dy+'.csv'):'contacts_all.csv');
 }
-function exportCompany(i){const c=companies[i];dl([EHEAD,...perCompanyRows(c)],'contacts_'+c.name.replace(/[^a-z0-9]+/gi,'_')+'.csv');}
+function exportCompany(i){const c=companies[i];dl([OUTHEAD,...perCompanyRows(c)],'contacts_'+c.name.replace(/[^a-z0-9]+/gi,'_')+'.csv');}
 function populateDay(){const days=[...new Set(companies.map(c=>c.captured))].filter(Boolean).sort().reverse();const sel=document.getElementById('dayf');if(sel)sel.innerHTML='<option value="">All days</option>'+days.map(d=>`<option value="${d}">${d}</option>`).join('');}
 function daysSince(d){if(!d)return 999;const dt=new Date(d+'T00:00:00Z');return Math.floor((Date.now()-dt.getTime())/86400000);}
 async function sbFetch(path,opts){opts=opts||{};opts.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+(TOKEN||SB_KEY)},opts.headers||{});var r=await fetch(SB_URL+path,opts);if(r.status===401&&TOKEN){if(await refreshToken()){opts.headers.Authorization='Bearer '+TOKEN;r=await fetch(SB_URL+path,opts);}else{signOut();throw new Error('Your session expired — please log in again.');}}return r;}
@@ -404,7 +435,7 @@ async function load(){
     DB.coverage={companies:companies.length,withPpl:withPpl,noPpl:noPpl,over10:over10,avg:avgPer};
     DB.log=log.map(r=>({date:r.log_date||'',step:r.step||'',file:r.file_name||'',tool:r.tool||'',rows:r.rows||0,result:r.result||''}));
     DB.stats={total_roles:companies.reduce((a,c)=>a+c.total,0),dropped:'—'};
-    populateDay();renderList();renderMeta();
+    populateDay();populatePosted();renderList();renderMeta();
   }catch(e){
     document.getElementById('rows').innerHTML='<tr><td colspan="6" style="padding:30px;text-align:center;color:var(--red)">Could not reach the database ('+e.message+'). Make sure the project is live and the schema was run.</td></tr>';
   }
