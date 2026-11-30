@@ -414,16 +414,24 @@ function cleanAndBuild(allRows){
   jobs.forEach(function(j){var ck=j.ck;if(!comp[ck])comp[ck]={ck:ck,name:j.company,website:'',industry:'',descr:'',size:null,country:'',location:'',jobs:[]};var c=comp[ck];if(!c.website&&j.website)c.website=j.website;if(!c.industry&&j.industry)c.industry=j.industry;if(!c.descr&&j.descr)c.descr=j.descr;if(c.size==null&&j.size)c.size=j.size;if(!c.country&&j.country)c.country=j.country;if(!c.location&&j.location)c.location=j.location;});
   jobs.forEach(function(j){comp[j.ck].jobs.push(j);});
   // ICP decide per company
-  var fit=[],stats={raw:allRows.length,dedup:jobs.length,dropped:0};
+  var fit=[],droppedKeys=[],stats={raw:allRows.length,dedup:jobs.length,dropped:0};
   Object.values(comp).forEach(function(c){
     var blob=(c.name+' '+c.industry+' '+c.descr).toLowerCase();
     var sv=sizeVerdict(c.size);
     var drop=DROPNAMES.has(c.ck)||nonUS(c.country,c.location,c.descr,c.industry)||exclHit(blob)||eduDrop(c.name,c.industry)||sv==='drop';
-    if(drop){stats.dropped++;return;}
+    if(drop){stats.dropped++;droppedKeys.push(c.ck);return;}
     c.sizeLabel=sizeLbl(c.size);fit.push(c);
   });
   stats.companies=fit.length;stats.jobs=fit.reduce(function(a,c){return a+c.jobs.length;},0);
-  return {fit:fit,stats:stats};
+  return {fit:fit,stats:stats,droppedKeys:droppedKeys};
+}
+function sizeLabelFails(lbl){if(!lbl||lbl==='—')return false;var nums=(String(lbl).match(/[\d,]+/g)||[]).map(function(x){return parseInt(x.replace(/,/g,''));});if(!nums.length)return false;var lo=nums[0],hi=nums.length>1?nums[1]:nums[0];return hi<11||lo>250;}
+async function sbDelete(table,col,vals){
+  for(var i=0;i<vals.length;i+=150){var chunk=vals.slice(i,i+150);
+    var list='('+chunk.map(function(v){return '"'+String(v).replace(/"/g,'')+'"';}).join(',')+')';
+    var r=await sbFetch('/rest/v1/'+table+'?'+col+'=in.'+encodeURIComponent(list),{method:'DELETE',headers:{'Prefer':'return=minimal'}});
+    if(!r.ok)throw new Error('cleanup '+table+' '+r.status+': '+(await r.text()).slice(0,140));
+  }
 }
 async function sbWrite(table,rows,conflict){
   for(var i=0;i<rows.length;i+=400){var chunk=rows.slice(i,i+400);
@@ -455,6 +463,14 @@ async function uploadScrapers(){
     await sbWrite('companies',coRows,'co_key');
     await sbWrite('job_postings',jobRows,'job_key');
     if(logs.length)await sbWrite('import_log',logs,'id');
+    // SELF-CLEAN: remove anything that fails the rules — junk dropped in this scrape, plus anything already in the DB that no longer passes
+    var fitSet={};res.fit.forEach(function(c){fitSet[c.ck]=1;});
+    var del={};res.droppedKeys.forEach(function(k){del[k]=1;});
+    var existCo=await sbGet('companies?select=co_key,name,industry,size&limit=20000');
+    existCo.forEach(function(c){if(fitSet[c.co_key])return;if(DROPNAMES.has(c.co_key)||eduDrop(c.name,c.industry)||exclHit(((c.name||'')+' '+(c.industry||'')).toLowerCase())||sizeLabelFails(c.size))del[c.co_key]=1;});
+    Object.keys(fitSet).forEach(function(k){delete del[k];});
+    var delKeys=Object.keys(del);
+    if(delKeys.length){st.textContent='Cleaning out '+delKeys.length+' off-ICP companies already in the database…';await sbDelete('companies','co_key',delKeys);}
     // NEW job posts at companies we ALREADY have people for: link them to those existing contacts (the "flag"), and keep them OUT of Clay
     var newLinks=[],flaggedPosts=0,flaggedCos={};
     res.fit.forEach(function(c){
@@ -476,7 +492,8 @@ async function uploadScrapers(){
     res.fit.forEach(function(c){if(haveContacts[c.ck])return;clayCos++;c.jobs.forEach(function(j){clay.push([c.name,c.website||'',c.sizeLabel||'',cleanTitle(j.title),CATLABELU[classifyU(j.title)]||'',j.posted||'',j.source||'',j.url||'']);});});
     dl(clay,'clay_find_people_'+today+'.csv');
     var flagMsg=flaggedPosts?('<br>⚑ '+flaggedPosts+' new job post'+(flaggedPosts>1?'s':'')+' at '+Object.keys(flaggedCos).length+' company(ies) you already have people for — added to their existing contacts (no need to re-find them).'):'';
-    st.innerHTML='<span style="color:var(--green)">✓ Loaded '+res.stats.companies+' ICP-fit companies and '+res.stats.jobs+' job posts (removed '+(res.stats.raw-res.stats.dedup)+' duplicates, dropped '+res.stats.dropped+' off-ICP).<br>⬇ Your clean <b>Clay file</b> downloaded with '+clayCos+' new company(ies) to find people for.'+flagMsg+' Refreshing…</span>';
+    var cleanMsg=delKeys.length?('<br>🧹 Removed '+delKeys.length+' off-ICP company(ies) that were already in the database.'):'';
+    st.innerHTML='<span style="color:var(--green)">✓ Loaded '+res.stats.companies+' ICP-fit companies and '+res.stats.jobs+' job posts (removed '+(res.stats.raw-res.stats.dedup)+' duplicates, dropped '+res.stats.dropped+' off-ICP).'+cleanMsg+'<br>⬇ Your clean <b>Clay file</b> downloaded with '+clayCos+' new company(ies) to find people for.'+flagMsg+' Refreshing…</span>';
     inp.value='';
     await load();
   }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
