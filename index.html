@@ -111,15 +111,16 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 
 <section id="upload" class="screen">
   <div class="card"><div class="card-h"><h2>⬆️ Step 1 · Upload scraper files</h2></div><div class="card-b">
-    <div class="muted" style="margin-bottom:10px">Select your Indeed / LinkedIn / Wellfound CSVs (you can pick all at once). The dashboard merges them, removes duplicates, filters to your ICP, and saves the result straight to your database — then the board updates.</div>
+    <div class="muted" style="margin-bottom:10px">Select your Indeed / LinkedIn / Wellfound CSVs (you can pick all at once). The dashboard merges them, removes duplicates, filters to your ICP, and saves the result to your database. It also <b>downloads one clean, consolidated CSV</b> — that's the file you drop into Clay's Find People table for Step 2.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <input type="file" id="scrapeFiles" accept=".csv" multiple style="font-size:13px">
-      <button class="btn primary" onclick="uploadScrapers()" id="upBtn">Clean &amp; load to database</button>
+      <button class="btn primary" onclick="uploadScrapers()" id="upBtn">Clean &amp; load (+ download Clay file)</button>
+      <button class="btn" onclick="downloadClay()" style="border:1px solid var(--line)">⬇ Download clean Clay file</button>
     </div>
     <div id="upStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
   <div class="card"><div class="card-h"><h2>👥 Step 2 · Upload Clay people file</h2></div><div class="card-b">
-    <div class="muted" style="margin-bottom:10px">Export your people from Clay (names, titles, LinkedIn — company must match a company already loaded in Step 1). The dashboard matches each person to their company, ranks them 1–8 by seniority, and links them to the matching job posts.</div>
+    <div class="muted" style="margin-bottom:10px">Take the clean Clay file from Step 1, run it through Clay's Find People table, then export the people from Clay (names, titles, LinkedIn) and upload that here. The dashboard matches each person to their company, ranks them 1–8 by seniority, and links them to the matching job posts.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <input type="file" id="peopleFile" accept=".csv" style="font-size:13px">
       <button class="btn primary" onclick="uploadPeople()" id="pplBtn">Load people to database</button>
@@ -309,6 +310,10 @@ setx('p3found',A.found[3]+' found');setx('p3miss',A.missing+' still missing afte
 }
 function dl(rows,name){const csv=rows.map(r=>r.map(x=>`"${String(x||'').replace(/"/g,'""')}"`).join(',')).join('\n');const b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
 function exportJob(){dl([['Company','Job Post','Name','Title','Rank','Email','Phone','Phone status','LinkedIn'],...(window._jobexport||[])],'people_for_post.csv')}
+function cleanTitle(s){return (s||'').replace(/&amp;/g,'&').replace(/&#0?39;|&rsquo;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();}
+const CLAYHEAD=['Company','Company Website','Company Size','Job Title','Role Category','Posted Date','Source','Job Post URL'];
+function clayRowsFromCompanies(){var rows=[CLAYHEAD];companies.forEach(function(c){if(c.people&&c.people.length)return;c.jobs.forEach(function(j){rows.push([c.name,c.website||'',c.size||'',cleanTitle(j.title),j.cat_label||'',j.posted||'',j.source||'',j.url||'']);});});return rows;}
+function downloadClay(){if(!companies.length){alert('Load your scraper files first (Step 1), then download.');return;}dl(clayRowsFromCompanies(),'clay_find_people_'+new Date().toISOString().slice(0,10)+'.csv');}
 const EHEAD=['Captured day','Company','Website','Size','Job posts','Name','Title','Rank','Email','Phone','Phone status','LinkedIn','Found via'];
 function perCompanyRows(c){
   const byName={};
@@ -352,10 +357,21 @@ async function load(){
 /* ================= UPLOAD + CLEAN (runs in your browser, writes to Supabase) ================= */
 function normCo(s){s=(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\b(inc|llc|ltd|corp|corporation|co|gmbh|limited|the)\b/g,' ');return s.replace(/\s+/g,' ').trim();}
 function normTitle(s){return (s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
-const EXCLUDE=['staffing','staff augmentation','recruiting agency','recruitment agency','outsourc','bpo','roofing','plumbing','hvac','landscaping','general contractor','nfl','nba','mlb','athletics','school district','municipal government'];
-const NONUS=['india','united kingdom',' uk','london','germany','berlin','france','paris','canada','toronto','australia','sydney','singapore','netherlands','amsterdam','spain','madrid','brazil','mexico','poland','warsaw','ireland','dublin','nigeria','pakistan','philippines','ukraine','romania','portugal','lisbon','sweden','israel','tel aviv','dubai','uae'];
-const USHINT=['united states','usa',' us ','u.s','new york','san francisco','austin','boston','chicago','seattle','denver','atlanta','miami','los angeles','remote - us','us remote'];
-const DROPNAMES=new Set(['The Home Depot','Amcor','Box','Brewer Science, Inc.','CACI International','CVS Health','DIGICO','Goldbelt','Lockheed Martin','Landscape Forms, Inc','Constellation Brands','FedEx Freight','Kiva Confections','New York Jets','The Jackson Laboratory','UT Health Science Center at San Antonio','Dakota State University','Harvard University','Geisinger','Constructive Dialogue Institute','Talkiatry','Automated Health Systems','Myriad360','North South Consulting Group','Pluribus Digital','Valiant Solutions, LLC','Goliath Partners','Fenway Group','Network Wireless Solutions','INFINITY HOME SERVICES','Vital Services','Sun West Mortgage Company, Inc.','Cisive','ClearCaptions, LLC','Books Are Fun & Collective Goods','Nitka Technologies','CANImmunize','Freelancing','ABC Company'].map(normCo));
+const EXCLUDE=['staffing','staff augmentation','staffing agency','staffing firm','recruiting agency','recruitment agency','recruitment process','rpo','outsourc','bpo','nearshore','offshore','talent solutions','talent partner','workforce solutions','managed services provider','roofing','plumbing','hvac','landscaping','general contractor','nfl','nba','mlb','athletics','school district','municipal government'];
+var EXCLUDE_RE=EXCLUDE.map(function(k){return new RegExp('\\b'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+(k==='outsourc'?'':'\\b'),'i');});
+function exclHit(blob){return EXCLUDE_RE.some(function(re){return re.test(blob);});}
+function eduDrop(name,industry){
+  var nm=(' '+(name||'')+' ').toLowerCase();
+  // traditional institution by NAME -> always drop (keeps online-ed / coaching, which rarely carry these in the name)
+  if(/(\buniversity\b|\bcollege\b|school district|unified school|public schools?|charter school|high school|middle school|elementary school|primary school|grammar school|boarding school|\bisd\b|\bk-12\b|\bk12\b)/.test(nm))return true;
+  var s=(' '+(name||'')+' '+(industry||'')+' ').toLowerCase();
+  var trad=/(higher education|primary and secondary|secondary education|education administration)/.test(s);
+  var online=/(e-learning|elearning|online learning|online education|edtech|ed tech|bootcamp|boot camp|coaching|online course|mooc)/.test(s);
+  return trad&&!online;
+}
+const NONUS=['india','united kingdom',' uk ','london','germany','berlin','france','paris','canada','toronto','vancouver','australia','sydney','singapore','netherlands','amsterdam','spain','madrid','brazil','brasil','mexico','méxico','poland','warsaw','ireland','dublin','nigeria','pakistan','philippines','ukraine','romania','portugal','lisbon','sweden','israel','tel aviv','dubai','uae','argentina','buenos aires','mendoza','cordoba','córdoba','rosario','la plata','colombia','bogotá','medellin','medellín','perú','uruguay','montevideo','chile','ecuador','quito','guatemala','honduras','venezuela','caracas','costa rica','bolivia','paraguay','south africa','bangalore','bengaluru','mumbai','hyderabad','chennai'];
+const USHINT=['united states','usa',' us ','u.s','new york','san francisco','austin','boston','chicago','seattle','denver','atlanta','miami','los angeles','remote - us','us remote','remote, us','remote (us','remote us','united states)'];
+const DROPNAMES=new Set(['The Home Depot','Amcor','Box','Brewer Science, Inc.','CACI International','CVS Health','DIGICO','Goldbelt','Lockheed Martin','Landscape Forms, Inc','Constellation Brands','FedEx Freight','Kiva Confections','New York Jets','The Jackson Laboratory','UT Health Science Center at San Antonio','Dakota State University','Harvard University','Geisinger','Constructive Dialogue Institute','Talkiatry','Automated Health Systems','Myriad360','North South Consulting Group','Pluribus Digital','Valiant Solutions, LLC','Goliath Partners','Fenway Group','Network Wireless Solutions','INFINITY HOME SERVICES','Vital Services','Sun West Mortgage Company, Inc.','Cisive','ClearCaptions, LLC','Books Are Fun & Collective Goods','Nitka Technologies','CANImmunize','Freelancing','ABC Company','Blacksmith Agency','Ladders','The Ladders','Theladders'].map(normCo));
 function classifyU(title){
   var t=' '+(title||'').toLowerCase().replace(/\//g,' ')+' ';
   function w(ws){return ws.some(function(x){return new RegExp('\\b'+x+'\\b').test(t);});}
@@ -402,7 +418,7 @@ function cleanAndBuild(allRows){
   Object.values(comp).forEach(function(c){
     var blob=(c.name+' '+c.industry+' '+c.descr).toLowerCase();
     var sv=sizeVerdict(c.size);
-    var drop=DROPNAMES.has(c.ck)||nonUS(c.country,c.location,c.descr,c.industry)||EXCLUDE.some(function(k){return blob.indexOf(k)>=0;})||sv==='drop';
+    var drop=DROPNAMES.has(c.ck)||nonUS(c.country,c.location,c.descr,c.industry)||exclHit(blob)||eduDrop(c.name,c.industry)||sv==='drop';
     if(drop){stats.dropped++;return;}
     c.sizeLabel=sizeLbl(c.size);fit.push(c);
   });
@@ -428,11 +444,39 @@ async function uploadScrapers(){
     // build DB rows
     var coRows=res.fit.map(function(c){return {co_key:c.ck,name:c.name,website:c.website||'',size:c.sizeLabel,industry:(c.industry||'').slice(0,80),icp_status:'fit',icp_reason:'size '+c.sizeLabel,captured_date:today,sources:[...new Set(c.jobs.flatMap(function(j){return j.source.split(',');}))].join(',')};});
     var jobRows=[];res.fit.forEach(function(c){c.jobs.forEach(function(j){var cat=classifyU(j.title);jobRows.push({job_key:c.ck+'|'+j.tk,company_key:c.ck,title:j.title,category:cat,cat_label:CATLABELU[cat],posted_date:j.posted||null,source:j.source,url:j.url||''});});});
+    // check against the WHOLE database (not just this batch): which job posts already exist, and which companies we already have people for
+    st.textContent='Checking against what\'s already in your database…';
+    var existJobs=await sbGet('job_postings?select=job_key&limit=50000');
+    var existJK={};existJobs.forEach(function(j){existJK[j.job_key]=1;});
+    var existCons=await sbGet('contacts?select=contact_key,company_key,title,rank&limit=50000');
+    var consByCo={};existCons.forEach(function(ct){(consByCo[ct.company_key]=consByCo[ct.company_key]||[]).push(ct);});
+    var haveContacts={};Object.keys(consByCo).forEach(function(k){haveContacts[k]=1;});
     st.textContent='Saving '+coRows.length+' companies and '+jobRows.length+' job posts to your database…';
     await sbWrite('companies',coRows,'co_key');
     await sbWrite('job_postings',jobRows,'job_key');
     if(logs.length)await sbWrite('import_log',logs,'id');
-    st.innerHTML='<span style="color:var(--green)">✓ Loaded '+res.stats.companies+' ICP-fit companies and '+res.stats.jobs+' job posts (removed '+(res.stats.raw-res.stats.dedup)+' duplicates, dropped '+res.stats.dropped+' off-ICP). Refreshing…</span>';
+    // NEW job posts at companies we ALREADY have people for: link them to those existing contacts (the "flag"), and keep them OUT of Clay
+    var newLinks=[],flaggedPosts=0,flaggedCos={};
+    res.fit.forEach(function(c){
+      if(!haveContacts[c.ck])return;
+      c.jobs.forEach(function(j){
+        var jk=c.ck+'|'+j.tk;
+        if(existJK[jk])return; // already known, not new
+        flaggedPosts++;flaggedCos[c.ck]=1;
+        var jcat=classifyU(j.title);
+        (consByCo[c.ck]||[]).forEach(function(ct){
+          var top=(ct.rank===2||ct.rank===3||ct.rank===4);
+          if(top||classifyU(ct.title)===jcat)newLinks.push({job_key:jk,contact_key:ct.contact_key});
+        });
+      });
+    });
+    if(newLinks.length)await sbWrite('job_contacts',newLinks,'job_key,contact_key');
+    // Clay file = ONLY companies we do NOT already have people for (no point paying to re-find people we have)
+    var clay=[CLAYHEAD],clayCos=0;
+    res.fit.forEach(function(c){if(haveContacts[c.ck])return;clayCos++;c.jobs.forEach(function(j){clay.push([c.name,c.website||'',c.sizeLabel||'',cleanTitle(j.title),CATLABELU[classifyU(j.title)]||'',j.posted||'',j.source||'',j.url||'']);});});
+    dl(clay,'clay_find_people_'+today+'.csv');
+    var flagMsg=flaggedPosts?('<br>⚑ '+flaggedPosts+' new job post'+(flaggedPosts>1?'s':'')+' at '+Object.keys(flaggedCos).length+' company(ies) you already have people for — added to their existing contacts (no need to re-find them).'):'';
+    st.innerHTML='<span style="color:var(--green)">✓ Loaded '+res.stats.companies+' ICP-fit companies and '+res.stats.jobs+' job posts (removed '+(res.stats.raw-res.stats.dedup)+' duplicates, dropped '+res.stats.dropped+' off-ICP).<br>⬇ Your clean <b>Clay file</b> downloaded with '+clayCos+' new company(ies) to find people for.'+flagMsg+' Refreshing…</span>';
     inp.value='';
     await load();
   }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
