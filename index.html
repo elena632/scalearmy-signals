@@ -143,6 +143,14 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
   </div></div>
   <div class="card"><div class="card-h"><h2>🗂 Import log</h2><span class="muted">every file you've uploaded, by day, step &amp; tool</span></div>
     <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Step</th><th>File name</th><th>Tool</th><th>Rows</th><th>Result</th></tr></thead><tbody id="logRows"></tbody></table></div></div>
+  <div class="card" style="border:1px solid #e5b4b4"><div class="card-h"><h2 style="color:#b8402f">🧹 Clean-up tools</h2><span class="muted">delete data by hand whenever you want</span></div><div class="card-b">
+    <div class="muted" style="margin-bottom:12px">You can also delete individual companies on the <b>Companies</b> tab and individual job posts on the <b>Job Posts</b> tab (look for the 🗑 button on each row).</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" onclick="delExpired()" style="border:1px solid var(--line)">Delete all expired job posts (15+ days)</button>
+      <button class="btn" onclick="clearAllData()" style="border:1px solid #b8402f;color:#fff;background:#b8402f">⚠️ Clear ALL data (start over)</button>
+    </div>
+    <div class="muted" style="margin-top:10px;font-size:12px">If a delete ever does nothing, your database isn't allowing deletes yet — run <b>fix_permissions.sql</b> in Supabase once and it'll work.</div>
+  </div></div>
 </section>
 
 <section id="analytics" class="screen">
@@ -156,7 +164,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 <section id="allco" class="screen">
   <div class="card"><div class="card-h"><h2>All companies</h2><span class="muted" id="allcoCount"></span>
     <input class="search" id="qco" placeholder="🔍 Search company…" oninput="renderCompanies()" style="max-width:260px;margin-left:auto"></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>Company</th><th>Size</th><th>Hiring</th><th>Contacts</th><th>Fresh</th><th>Captured</th><th></th></tr></thead><tbody id="allcoRows"></tbody></table></div></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Company</th><th>Size</th><th>Hiring</th><th>Contacts</th><th>Fresh</th><th>Captured</th><th></th><th></th></tr></thead><tbody id="allcoRows"></tbody></table></div></div>
 </section>
 
 <section id="contacts" class="screen">
@@ -171,7 +179,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
   <div class="muted" style="margin-bottom:10px">Click a bucket below to see those posts.</div>
   <div class="stat-grid" style="grid-template-columns:repeat(3,1fr)" id="jpStats"></div>
   <div class="card"><div class="card-h"><h2 id="jpTitle">Job posts</h2><span class="muted" id="jpCount"></span></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>Job post</th><th>Company</th><th>Category</th><th>Posted</th><th>Age</th></tr></thead><tbody id="jpRows"></tbody></table></div></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Job post</th><th>Company</th><th>Category</th><th>Posted</th><th>Age</th><th></th></tr></thead><tbody id="jpRows"></tbody></table></div></div>
 </section>
 
 </div></div></div>
@@ -255,7 +263,7 @@ function renderCompanies(){
   const q=(document.getElementById('qco').value||'').toLowerCase();
   const list=companies.filter(c=>!q||c.name.toLowerCase().includes(q));
   document.getElementById('allcoCount').textContent=list.length+' companies';
-  document.getElementById('allcoRows').innerHTML=list.map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):(c.industry||'')}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td>${c.fresh_count?`<span class="badge b-fresh">${c.fresh_count}</span>`:'<span class="muted">—</span>'}</td><td class="muted">${c.captured}</td><td><span class="btn ghost sm">Open →</span></td></tr>`).join('');
+  document.getElementById('allcoRows').innerHTML=list.map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):(c.industry||'')}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td>${c.fresh_count?`<span class="badge b-fresh">${c.fresh_count}</span>`:'<span class="muted">—</span>'}</td><td class="muted">${c.captured}</td><td><span class="btn ghost sm">Open →</span></td><td><button class="btn sm" title="Delete company" onclick="event.stopPropagation();delCompany('${(c.co_key||'').replace(/'/g,"\\'")}',this.closest('tr').querySelector('.co').firstChild.textContent)" style="border:1px solid #e5b4b4;color:#b8402f">🗑</button></td></tr>`).join('');
 }
 function allContacts(){const out=[];companies.forEach(c=>{const byName={};c.jobs.forEach(j=>j.people.forEach(pi=>{const p=c.people[pi];(byName[p.name]=byName[p.name]||{p,jobs:[]}).jobs.push(j);}));Object.values(byName).forEach(o=>{o.jobs.sort((a,b)=>a.days-b.days);out.push({p:o.p,c,primary:o.jobs[0]});});});return out;}
 function renderContacts(){
@@ -291,7 +299,7 @@ function renderJobposts(){
   const list=all.filter(({j})=>jpBucketOf(j)===jpBucket).sort((a,b)=>a.j.days-b.j.days);
   document.getElementById('jpTitle').textContent=JPLAB[jpBucket];
   document.getElementById('jpCount').textContent=list.length+' posts';
-  document.getElementById('jpRows').innerHTML=list.map(({j,c})=>`<tr class="clk" onclick="openJob(${c._i},${j.idx})"><td class="co">${j.title}</td><td>${c.name}</td><td>${catBadge(catMap[j.category])}</td><td class="muted">${j.posted||'—'}</td><td>${j.days>900?'no date':j.days+'d'} ${j.fresh?'<span class="badge b-fresh">active</span>':'<span class="badge b-exp">expired</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted" style="padding:24px;text-align:center">No posts in this bucket.</td></tr>';
+  document.getElementById('jpRows').innerHTML=list.map(({j,c})=>`<tr class="clk" onclick="openJob(${c._i},${j.idx})"><td class="co">${j.title}</td><td>${c.name}</td><td>${catBadge(catMap[j.category])}</td><td class="muted">${j.posted||'—'}</td><td>${j.days>900?'no date':j.days+'d'} ${j.fresh?'<span class="badge b-fresh">active</span>':'<span class="badge b-exp">expired</span>'}</td><td><button class="btn sm" title="Delete job post" onclick="event.stopPropagation();delJob('${(j.job_key||'').replace(/'/g,"\\'")}',${JSON.stringify(j.title).replace(/"/g,'&quot;')})" style="border:1px solid #e5b4b4;color:#b8402f">🗑</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted" style="padding:24px;text-align:center">No posts in this bucket.</td></tr>';
 }
 document.querySelectorAll('[data-nav]').forEach(el=>el.addEventListener('click',()=>{document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));el.classList.add('active');go(el.dataset.nav);document.getElementById('ptitle').textContent={board:"Today's Board",allco:'Companies',contacts:'Contacts',jobposts:'Job Posts',upload:'Import / Enrich',analytics:'Analytics'}[el.dataset.nav];}));
 // log + analytics
@@ -330,15 +338,21 @@ function populateDay(){const days=[...new Set(companies.map(c=>c.captured))].fil
 function daysSince(d){if(!d)return 999;const dt=new Date(d+'T00:00:00Z');return Math.floor((Date.now()-dt.getTime())/86400000);}
 async function sbFetch(path,opts){opts=opts||{};opts.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+(TOKEN||SB_KEY)},opts.headers||{});var r=await fetch(SB_URL+path,opts);if(r.status===401&&TOKEN){if(await refreshToken()){opts.headers.Authorization='Bearer '+TOKEN;r=await fetch(SB_URL+path,opts);}else{signOut();throw new Error('Your session expired — please log in again.');}}return r;}
 async function sbGet(path){const r=await sbFetch('/rest/v1/'+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+async function sbDeleteAll(table,col){var r=await sbFetch('/rest/v1/'+table+'?'+col+'=not.is.null',{method:'DELETE',headers:{'Prefer':'return=minimal'}});if(!r.ok)throw new Error(table+' '+r.status+': '+(await r.text()).slice(0,140));}
+function delFail(e){alert('Delete failed: '+e.message+'\n\nMost likely the database isn\'t allowing deletes yet. Run fix_permissions.sql in Supabase (SQL Editor) once, then try again.');}
+async function delCompany(ck,name){if(!confirm('Delete "'+name+'" and ALL its job posts and contacts?\n\nThis cannot be undone.'))return;try{await sbDelete('companies','co_key',[ck]);await load();}catch(e){delFail(e);}}
+async function delJob(jk,title){if(!confirm('Delete this job post?\n\n'+title))return;try{await sbDelete('job_postings','job_key',[jk]);await load();}catch(e){delFail(e);}}
+async function delExpired(){var exp=[];companies.forEach(c=>c.jobs.forEach(j=>{if(!j.fresh&&j.job_key)exp.push(j.job_key);}));if(!exp.length){alert('No expired job posts (15+ days old) to delete.');return;}if(!confirm('Delete all '+exp.length+' expired job posts (15+ days old)? This cannot be undone.'))return;try{await sbDelete('job_postings','job_key',exp);await load();}catch(e){delFail(e);}}
+async function clearAllData(){if(!confirm('⚠️ Delete EVERYTHING — all companies, job posts, and contacts?\n\nThis wipes the whole database and cannot be undone.'))return;if(!confirm('Are you sure? This is your last chance to cancel.'))return;try{await sbDeleteAll('companies','co_key');await sbDeleteAll('import_log','id');await load();alert('Done — all data cleared. You can re-upload clean files in Step 1.');}catch(e){delFail(e);}}
 async function load(){
   document.getElementById('rows').innerHTML='<tr><td colspan="6" class="muted" style="padding:30px;text-align:center">Loading from your database…</td></tr>';
   try{
     const [cos,jobs,cons,links,log]=await Promise.all([sbGet('companies?select=*&limit=10000'),sbGet('job_postings?select=*&limit=20000'),sbGet('contacts?select=*&limit=20000'),sbGet('job_contacts?select=*&limit=50000'),sbGet('import_log?select=*&order=created_at.desc&limit=200')]);
     const byco={};
-    cos.forEach(c=>{byco[c.co_key]={name:c.name,website:c.website||'',size:c.size||'—',industry:c.industry||'',captured:c.captured_date||'',sources:(c.sources||'').split(',').filter(Boolean),jobs:[],people:[],_pk:{}};});
+    cos.forEach(c=>{byco[c.co_key]={co_key:c.co_key,name:c.name,website:c.website||'',size:c.size||'—',industry:c.industry||'',captured:c.captured_date||'',sources:(c.sources||'').split(',').filter(Boolean),jobs:[],people:[],_pk:{}};});
     cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null});co._pk[ct.contact_key]=idx;});
     const jbk={};
-    jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
+    jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,job_key:j.job_key,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
     links.forEach(l=>{const jb=jbk[l.job_key];if(!jb)return;const pidx=jb.co._pk[l.contact_key];if(pidx!==undefined)jb.job.people.push(pidx);});
     const comps=Object.values(byco);
     comps.forEach(c=>{c.jobs.sort((a,b)=>(a.fresh===b.fresh)?a.days-b.days:(a.fresh?-1:1));c.jobs.forEach((j,i)=>j.idx=i);c.fresh_count=c.jobs.filter(j=>j.fresh).length;c.total=c.jobs.length;});
