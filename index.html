@@ -62,7 +62,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 .bar-track{flex:1;background:var(--bg);border-radius:7px;height:22px;overflow:hidden}
 .bar-fill{height:100%;border-radius:7px;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-size:11px;font-weight:600;background:var(--purple)}
 @media(max-width:900px){.stat-grid{grid-template-columns:repeat(2,1fr)}}
-</style></head><body><div class="app">
+</style><script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script></head><body><div class="app">
 <aside class="sidebar"><div class="brand"><span class="logo">⚡</span> Scale Army</div>
   <div class="nav-item active" data-nav="board"><span>📋</span> Today's Board</div>
   <div class="nav-item" data-nav="allco"><span>🏢</span> Companies</div>
@@ -70,7 +70,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
   <div class="nav-item" data-nav="jobposts"><span>📰</span> Job Posts</div>
   <div class="nav-item" data-nav="upload"><span>⬆️</span> Import / Enrich</div>
   <div class="nav-item" data-nav="analytics"><span>📊</span> Analytics</div>
-  <div class="sidebar-foot">RevOps · Elena<br><span style="color:#64748b">Last import: —</span></div></aside>
+  <div class="sidebar-foot">RevOps · Elena<br><span style="color:#64748b">Last import: —</span><br><a href="#" onclick="signOut();return false" style="color:#94a3b8;font-size:11px;text-decoration:underline">Log out</a></div></aside>
 <div class="main"><div class="topbar"><h1 id="ptitle">Today's Board</h1>
   <div class="chip">🏢 <b id="cStat">0</b> companies</div><div class="chip">👤 <b id="pStat">0</b> contacts</div>
   <button class="btn primary sm" onclick="exportFiltered()">⬇ Export contacts</button></div>
@@ -110,30 +110,37 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 </section>
 
 <section id="upload" class="screen">
-  <div class="card"><div class="card-h"><h2>⬆️ Daily import & enrichment</h2></div><div class="card-b">
-    <div class="pass"><h4>1 · Scraper files</h4><div class="muted">Drop any mix of Indeed / LinkedIn / Wellfound. I merge, de-dupe, and ICP-filter.</div>
-      <div class="upz" onclick="alert('(Mockup) file picker')">📄 <b>Drop scraper CSVs</b></div></div>
-    <div class="pass"><h4>2 · Clay people file</h4><div class="muted">Export companies → run Clay Find People → drop the result back. I match each person to the right job post and rank them.</div>
-      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Clay people CSV</b></div></div>
-    <h4 style="margin:18px 0 6px">3 · Contact enrichment — three separate passes</h4>
-    <div class="muted" style="margin-bottom:10px">Each pass only works the people still missing a number. I ask which tool each file came from, so Analytics can tell you which tool wins.</div>
-    <div class="pass"><h4>Pass 1</h4>
-      <div class="filters" style="margin-bottom:4px"><label class="muted">Which tool did this file come from?</label>
-        <select><option>LeadMagic</option><option>Prospero</option><option>People Data Labs</option><option>Apollo</option><option>Other…</option></select></div>
-      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Pass 1 results</b></div>
-      <div class="passfoot"><span class="enr ok" id="p1found">—</span><span class="enr miss" id="p1miss">—</span><button class="btn ghost sm" onclick="alert('(Demo) downloads the still-missing people for Pass 2')">⬇ Missing → Pass 2</button></div></div>
-    <div class="pass"><h4>Pass 2</h4>
-      <div class="filters" style="margin-bottom:4px"><label class="muted">Which tool?</label>
-        <select><option>Prospero</option><option>LeadMagic</option><option>People Data Labs</option><option>Apollo</option><option>Other…</option></select></div>
-      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Pass 2 results</b></div>
-      <div class="passfoot"><span class="enr ok" id="p2found">—</span><span class="enr miss" id="p2miss">—</span><button class="btn ghost sm" onclick="alert('(Demo) downloads the still-missing for Pass 3')">⬇ Missing → Pass 3</button></div></div>
-    <div class="pass"><h4>Pass 3</h4>
-      <div class="filters" style="margin-bottom:4px"><label class="muted">Which tool?</label>
-        <select><option>People Data Labs</option><option>LeadMagic</option><option>Prospero</option><option>Apollo</option><option>Other…</option></select></div>
-      <div class="upz" onclick="alert('(Mockup) file picker')">📥 <b>Drop Pass 3 results</b></div>
-      <div class="passfoot"><span class="enr ok" id="p3found">—</span><span class="enr miss" id="p3miss">—</span></div></div>
+  <div class="card"><div class="card-h"><h2>⬆️ Step 1 · Upload scraper files</h2></div><div class="card-b">
+    <div class="muted" style="margin-bottom:10px">Select your Indeed / LinkedIn / Wellfound CSVs (you can pick all at once). The dashboard merges them, removes duplicates, filters to your ICP, and saves the result straight to your database — then the board updates.</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="file" id="scrapeFiles" accept=".csv" multiple style="font-size:13px">
+      <button class="btn primary" onclick="uploadScrapers()" id="upBtn">Clean &amp; load to database</button>
+    </div>
+    <div id="upStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
-  <div class="card"><div class="card-h"><h2>🗂 Import log</h2><span class="muted">every file you've given me, by day, step & tool</span></div>
+  <div class="card"><div class="card-h"><h2>👥 Step 2 · Upload Clay people file</h2></div><div class="card-b">
+    <div class="muted" style="margin-bottom:10px">Export your people from Clay (names, titles, LinkedIn — company must match a company already loaded in Step 1). The dashboard matches each person to their company, ranks them 1–8 by seniority, and links them to the matching job posts.</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="file" id="peopleFile" accept=".csv" style="font-size:13px">
+      <button class="btn primary" onclick="uploadPeople()" id="pplBtn">Load people to database</button>
+    </div>
+    <div id="pplStatus" style="margin-top:12px;font-size:13px"></div>
+  </div></div>
+  <div class="card"><div class="card-h"><h2>📞 Step 3 · Upload enrichment / validation</h2></div><div class="card-b">
+    <div class="muted" style="margin-bottom:10px">Pick which tool this file came from, then upload it. Enrichment tools fill in phone &amp; email (first tool to find a number wins — no double-spend). Trestle marks whether each number is a real, reachable line.</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <select id="enrTool" style="font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:7px">
+        <option value="1|LeadMagic">Enrichment · Pass 1 — LeadMagic</option>
+        <option value="2|Prospero">Enrichment · Pass 2 — Prospero</option>
+        <option value="3|People Data Labs">Enrichment · Pass 3 — People Data Labs</option>
+        <option value="0|Trestle">Validation — Trestle (real-phone check)</option>
+      </select>
+      <input type="file" id="enrFile" accept=".csv" style="font-size:13px">
+      <button class="btn primary" onclick="uploadEnrichment()" id="enrBtn">Load to database</button>
+    </div>
+    <div id="enrStatus" style="margin-top:12px;font-size:13px"></div>
+  </div></div>
+  <div class="card"><div class="card-h"><h2>🗂 Import log</h2><span class="muted">every file you've uploaded, by day, step &amp; tool</span></div>
     <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Step</th><th>File name</th><th>Tool</th><th>Rows</th><th>Result</th></tr></thead><tbody id="logRows"></tbody></table></div></div>
 </section>
 
@@ -167,10 +174,26 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 </section>
 
 </div></div></div>
+
+<div id="loginGate" style="display:none;position:fixed;inset:0;z-index:9999;background:var(--navy);align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:14px;padding:34px 30px;width:340px;max-width:90vw;box-shadow:0 20px 60px rgba(0,0,0,.35)">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+      <div style="width:34px;height:34px;border-radius:9px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:18px">⚡</div>
+      <div style="font-weight:800;font-size:17px;color:var(--navy)">Scale Army</div>
+    </div>
+    <div style="font-size:13px;color:#667;margin-bottom:18px">Hiring Signals — sign in to continue</div>
+    <input id="liEmail" type="email" placeholder="Email" autocomplete="username" style="width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:9px;border:1px solid #d6d9e0;border-radius:8px;font-size:14px">
+    <input id="liPass" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')signIn()" style="width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:14px;border:1px solid #d6d9e0;border-radius:8px;font-size:14px">
+    <button id="liBtn" class="btn primary" onclick="signIn()" style="width:100%;justify-content:center;padding:11px">Sign in</button>
+    <div id="liMsg" style="margin-top:12px;font-size:12.5px;color:#667;min-height:16px;text-align:center"></div>
+  </div>
+</div>
+
 <script>
 const SB_URL='https://lgilrejwfixeolfkiemy.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxnaWxyZWp3Zml4ZW9sZmtpZW15Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MDc1MzQsImV4cCI6MjExMTI4MzUzNH0.oOZgZK5E2rGxtewdrDh8ARpz1DjbY-oeVND0Bd8Fp2o';
-const TIER={1:'Top boss',2:'Dept leader',3:'COO',4:'HR / Talent',5:'Dept manager',6:'Gatekeeper'};
+const TIER={1:'Hiring mgr',2:'CEO / Founder',3:'COO',4:'Talent / HR',5:'C-suite',6:'Manager',7:'Senior IC',8:'Other'};
+let TOKEN=null; try{TOKEN=sessionStorage.getItem('sa_token')||null;}catch(e){}
 let DB={analytics:{attempt:{1:0,2:0,3:0},found:{1:0,2:0,3:0},missing:0,total:0},log:[],stats:{total_roles:0,dropped:'—'}};
 let companies=[];
 const catMap={'engineering_ai':'Engineering / AI','marketing':'Marketing','product':'Product','design':'Design','cs':'Customer Success','ops':'Operations','other':'Other'};
@@ -300,7 +323,8 @@ function exportFiltered(){
 function exportCompany(i){const c=companies[i];dl([EHEAD,...perCompanyRows(c)],'contacts_'+c.name.replace(/[^a-z0-9]+/gi,'_')+'.csv');}
 function populateDay(){const days=[...new Set(companies.map(c=>c.captured))].filter(Boolean).sort().reverse();const sel=document.getElementById('dayf');if(sel)sel.innerHTML='<option value="">All days</option>'+days.map(d=>`<option value="${d}">${d}</option>`).join('');}
 function daysSince(d){if(!d)return 999;const dt=new Date(d+'T00:00:00Z');return Math.floor((Date.now()-dt.getTime())/86400000);}
-async function sbGet(path){const r=await fetch(SB_URL+'/rest/v1/'+path,{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+async function sbFetch(path,opts){opts=opts||{};opts.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+(TOKEN||SB_KEY)},opts.headers||{});var r=await fetch(SB_URL+path,opts);if(r.status===401&&TOKEN){if(await refreshToken()){opts.headers.Authorization='Bearer '+TOKEN;r=await fetch(SB_URL+path,opts);}else{signOut();throw new Error('Your session expired — please log in again.');}}return r;}
+async function sbGet(path){const r=await sbFetch('/rest/v1/'+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
 async function load(){
   document.getElementById('rows').innerHTML='<tr><td colspan="6" class="muted" style="padding:30px;text-align:center">Loading from your database…</td></tr>';
   try{
@@ -325,5 +349,230 @@ async function load(){
     document.getElementById('rows').innerHTML='<tr><td colspan="6" style="padding:30px;text-align:center;color:var(--red)">Could not reach the database ('+e.message+'). Make sure the project is live and the schema was run.</td></tr>';
   }
 }
-load();
+/* ================= UPLOAD + CLEAN (runs in your browser, writes to Supabase) ================= */
+function normCo(s){s=(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\b(inc|llc|ltd|corp|corporation|co|gmbh|limited|the)\b/g,' ');return s.replace(/\s+/g,' ').trim();}
+function normTitle(s){return (s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+const EXCLUDE=['staffing','staff augmentation','recruiting agency','recruitment agency','outsourc','bpo','roofing','plumbing','hvac','landscaping','general contractor','nfl','nba','mlb','athletics','school district','municipal government'];
+const NONUS=['india','united kingdom',' uk','london','germany','berlin','france','paris','canada','toronto','australia','sydney','singapore','netherlands','amsterdam','spain','madrid','brazil','mexico','poland','warsaw','ireland','dublin','nigeria','pakistan','philippines','ukraine','romania','portugal','lisbon','sweden','israel','tel aviv','dubai','uae'];
+const USHINT=['united states','usa',' us ','u.s','new york','san francisco','austin','boston','chicago','seattle','denver','atlanta','miami','los angeles','remote - us','us remote'];
+const DROPNAMES=new Set(['The Home Depot','Amcor','Box','Brewer Science, Inc.','CACI International','CVS Health','DIGICO','Goldbelt','Lockheed Martin','Landscape Forms, Inc','Constellation Brands','FedEx Freight','Kiva Confections','New York Jets','The Jackson Laboratory','UT Health Science Center at San Antonio','Dakota State University','Harvard University','Geisinger','Constructive Dialogue Institute','Talkiatry','Automated Health Systems','Myriad360','North South Consulting Group','Pluribus Digital','Valiant Solutions, LLC','Goliath Partners','Fenway Group','Network Wireless Solutions','INFINITY HOME SERVICES','Vital Services','Sun West Mortgage Company, Inc.','Cisive','ClearCaptions, LLC','Books Are Fun & Collective Goods','Nitka Technologies','CANImmunize','Freelancing','ABC Company'].map(normCo));
+function classifyU(title){
+  var t=' '+(title||'').toLowerCase().replace(/\//g,' ')+' ';
+  function w(ws){return ws.some(function(x){return new RegExp('\\b'+x+'\\b').test(t);});}
+  function has(ks){return ks.some(function(k){return t.indexOf(k)>=0;});}
+  if(t.indexOf('product marketing')>=0)return 'marketing';
+  if(w(['cpo','product manager','product owner','product lead'])||t.indexOf('head of product')>=0||t.indexOf('product management')>=0)return 'product';
+  if(w(['designer','ux','ui','graphic'])||t.indexOf('design')>=0)return 'design';
+  if(w(['engineer','developer','software','devops','sre','architect','programmer','ai','ml','swe'])||has(['machine learning','backend','back-end','frontend','front-end','full stack','full-stack','infrastructure','platform','artificial intelligence']))return 'engineering_ai';
+  if(t.indexOf('marketing')>=0||w(['growth','brand','content','seo','pr','comms','communications','community','influencer','media','paid','advertising','marketer','acquisition','lifecycle','performance','social','demand','revops']))return 'marketing';
+  if(has(['customer success','customer experience','account management'])||w(['support','csm','onboarding']))return 'cs';
+  if(t.indexOf('operations')>=0||w(['ops'])||has(['chief of staff','program manager','project manager']))return 'ops';
+  return 'other';
+}
+const CATLABELU={engineering_ai:'Engineering / AI',marketing:'Marketing',product:'Product',design:'Design',cs:'Customer Success',ops:'Operations',other:'Other'};
+function sizeLi(band,emp){if(emp&&String(emp).trim()){var n=parseInt(String(emp).replace(/[^0-9]/g,''));if(!isNaN(n))return [n,n];}if(!band)return null;if(band.indexOf('10,001+')>=0)return [10001,99999];var nums=(band.match(/[\d,]+/g)||[]).map(function(x){return parseInt(x.replace(/,/g,''));});if(nums.length>=2)return [nums[0],nums[1]];if(nums.length===1)return [nums[0],nums[0]];return null;}
+function sizeWf(code){if(!code)return null;var nums=(code.match(/\d+/g)||[]).map(Number);if(nums.length>=2)return [nums[0],nums[1]];if(nums.length===1)return [nums[0],nums[0]];return null;}
+function sizeVerdict(sz){if(!sz)return 'keep';var lo=sz[0],hi=sz[1];if(hi<11)return 'drop';if(lo>250)return 'drop';return 'keep';}
+function sizeLbl(sz){if(!sz)return '—';var lo=sz[0],hi=sz[1];if(hi>=99999)return lo.toLocaleString()+'+';if(lo===hi)return String(lo);return lo.toLocaleString()+'-'+hi.toLocaleString();}
+function nonUS(){var blob=' '+Array.prototype.join.call(arguments,' ').toLowerCase()+' ';if(USHINT.some(function(u){return blob.indexOf(u)>=0;}))return false;return NONUS.some(function(c){return blob.indexOf(c)>=0;});}
+function pdISO(v){if(!v)return [null,''];var dt=new Date(v);if(isNaN(dt))return [null,''];return [Math.floor((Date.now()-dt.getTime())/86400000),dt.toISOString().slice(0,10)];}
+function pdUnix(v){if(!v)return [null,''];var dt=new Date(parseInt(v)*1000);if(isNaN(dt))return [null,''];return [Math.floor((Date.now()-dt.getTime())/86400000),dt.toISOString().slice(0,10)];}
+function detectSource(hdrs){var h=hdrs.map(function(x){return x.toLowerCase();});if(h.indexOf('positionname')>=0||h.indexOf('companyindeedurl')>=0)return 'Indeed';if(h.indexOf('primaryroletitle')>=0||(h.indexOf('applyurl')>=0&&h.indexOf('company')>=0&&h.indexOf('companyname')<0))return 'Wellfound';if(h.indexOf('companyname')>=0)return 'LinkedIn';return null;}
+function parseFile(file){return new Promise(function(res){Papa.parse(file,{header:true,skipEmptyLines:true,transformHeader:function(h){return (h||'').replace(/^﻿/,'').replace(/^"+|"+$/g,'').trim();},complete:function(r){res({rows:r.data,headers:r.meta.fields||[]});}});});}
+function normalizeRows(rows,src){
+  var out=[];
+  rows.forEach(function(r){
+    if(src==='Indeed'){var d=pdISO(r.postingDateParsed);out.push({source:'Indeed',company:r.company,title:r.positionName,website:'',url:r.url,location:r.location,industry:'',descr:(r.description||'').slice(0,400),size:null,days:d[0],posted:d[1],country:r['searchInput/country']});}
+    else if(src==='LinkedIn'){var d=pdISO(r.publishedAt||r.postedTime);out.push({source:'LinkedIn',company:r.companyName,title:r.title,website:r.companyWebsite||'',url:r.jobUrl,location:r.location,industry:r.companyIndustries||r.sector||'',descr:(r.companyDescription||'').slice(0,400),size:sizeLi(r.companySize,r.companyEmployeeCount),days:d[0],posted:d[1],country:r['companyHeadquarters/country']});}
+    else{var d=pdUnix(r.postedDate);var badges=[0,1,2,3,4,5,6,7].map(function(i){return r['companyBadges/'+i]||'';}).join(' ');out.push({source:'Wellfound',company:r.company,title:r.title||r.primaryRoleTitle,website:'',url:r.applyUrl,location:r.location,industry:'',descr:((r.companyDescription||'').slice(0,400)+' '+badges),size:sizeWf(r.companySize),days:d[0],posted:d[1],country:''});}
+  });
+  return out.filter(function(x){return x.company&&x.title;});
+}
+function cleanAndBuild(allRows){
+  // dedupe job posts by company+title (freshest wins, merge fields)
+  var jmap={};
+  allRows.forEach(function(r){var ck=normCo(r.company),tk=normTitle(r.title);if(!ck)return;var key=ck+'|'+tk;var e=jmap[key];if(!e||(r.days!=null&&(e.days==null||r.days<e.days))){} if(!e){jmap[key]=Object.assign({ck:ck,tk:tk},r);} else {if(e.size==null&&r.size)e.size=r.size;if(!e.website&&r.website)e.website=r.website;if(!e.industry&&r.industry)e.industry=r.industry;if((e.days==null)&&r.days!=null){e.days=r.days;e.posted=r.posted;}e.source=[...new Set((e.source+','+r.source).split(','))].join(',');}});
+  var jobs=Object.values(jmap);
+  // company-level aggregation + fill
+  var comp={};
+  jobs.forEach(function(j){var ck=j.ck;if(!comp[ck])comp[ck]={ck:ck,name:j.company,website:'',industry:'',descr:'',size:null,country:'',location:'',jobs:[]};var c=comp[ck];if(!c.website&&j.website)c.website=j.website;if(!c.industry&&j.industry)c.industry=j.industry;if(!c.descr&&j.descr)c.descr=j.descr;if(c.size==null&&j.size)c.size=j.size;if(!c.country&&j.country)c.country=j.country;if(!c.location&&j.location)c.location=j.location;});
+  jobs.forEach(function(j){comp[j.ck].jobs.push(j);});
+  // ICP decide per company
+  var fit=[],stats={raw:allRows.length,dedup:jobs.length,dropped:0};
+  Object.values(comp).forEach(function(c){
+    var blob=(c.name+' '+c.industry+' '+c.descr).toLowerCase();
+    var sv=sizeVerdict(c.size);
+    var drop=DROPNAMES.has(c.ck)||nonUS(c.country,c.location,c.descr,c.industry)||EXCLUDE.some(function(k){return blob.indexOf(k)>=0;})||sv==='drop';
+    if(drop){stats.dropped++;return;}
+    c.sizeLabel=sizeLbl(c.size);fit.push(c);
+  });
+  stats.companies=fit.length;stats.jobs=fit.reduce(function(a,c){return a+c.jobs.length;},0);
+  return {fit:fit,stats:stats};
+}
+async function sbWrite(table,rows,conflict){
+  for(var i=0;i<rows.length;i+=400){var chunk=rows.slice(i,i+400);
+    var r=await sbFetch('/rest/v1/'+table+'?on_conflict='+conflict,{method:'POST',headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(chunk)});
+    if(!r.ok)throw new Error(table+' '+r.status+': '+(await r.text()).slice(0,140));
+  }
+}
+async function uploadScrapers(){
+  var inp=document.getElementById('scrapeFiles'),st=document.getElementById('upStatus'),btn=document.getElementById('upBtn');
+  if(!inp.files.length){st.innerHTML='<span style="color:var(--red)">Pick at least one CSV first.</span>';return;}
+  btn.disabled=true;st.textContent='Reading files…';
+  try{
+    var today=new Date().toISOString().slice(0,10);
+    var all=[],logs=[];
+    for(var f of inp.files){var p=await parseFile(f);var src=detectSource(p.headers);if(!src){st.innerHTML='<span style="color:var(--red)">Couldn\'t recognize '+f.name+' — is it an Indeed/LinkedIn/Wellfound export?</span>';btn.disabled=false;return;}all=all.concat(normalizeRows(p.rows,src));logs.push({log_date:today,step:'Scrapers',file_name:f.name,tool:src+' (Apify)',rows:p.rows.length,result:'uploaded'});}
+    st.textContent='Cleaning '+all.length+' rows…';
+    var res=cleanAndBuild(all);
+    // build DB rows
+    var coRows=res.fit.map(function(c){return {co_key:c.ck,name:c.name,website:c.website||'',size:c.sizeLabel,industry:(c.industry||'').slice(0,80),icp_status:'fit',icp_reason:'size '+c.sizeLabel,captured_date:today,sources:[...new Set(c.jobs.flatMap(function(j){return j.source.split(',');}))].join(',')};});
+    var jobRows=[];res.fit.forEach(function(c){c.jobs.forEach(function(j){var cat=classifyU(j.title);jobRows.push({job_key:c.ck+'|'+j.tk,company_key:c.ck,title:j.title,category:cat,cat_label:CATLABELU[cat],posted_date:j.posted||null,source:j.source,url:j.url||''});});});
+    st.textContent='Saving '+coRows.length+' companies and '+jobRows.length+' job posts to your database…';
+    await sbWrite('companies',coRows,'co_key');
+    await sbWrite('job_postings',jobRows,'job_key');
+    if(logs.length)await sbWrite('import_log',logs,'id');
+    st.innerHTML='<span style="color:var(--green)">✓ Loaded '+res.stats.companies+' ICP-fit companies and '+res.stats.jobs+' job posts (removed '+(res.stats.raw-res.stats.dedup)+' duplicates, dropped '+res.stats.dropped+' off-ICP). Refreshing…</span>';
+    inp.value='';
+    await load();
+  }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
+  btn.disabled=false;
+}
+/* ================= AUTH (Supabase password login) ================= */
+async function signIn(){
+  var em=(document.getElementById('liEmail').value||'').trim(),pw=document.getElementById('liPass').value,msg=document.getElementById('liMsg'),b=document.getElementById('liBtn');
+  if(!em||!pw){msg.style.color='#c0392b';msg.textContent='Enter your email and password.';return;}
+  b.disabled=true;msg.style.color='#667';msg.textContent='Signing in…';
+  try{
+    var r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:em,password:pw})});
+    var j=await r.json();
+    if(!r.ok||!j.access_token)throw new Error(j.error_description||j.msg||j.error||'Wrong email or password.');
+    TOKEN=j.access_token;try{sessionStorage.setItem('sa_token',TOKEN);if(j.refresh_token)sessionStorage.setItem('sa_refresh',j.refresh_token);}catch(e){}
+    document.getElementById('liPass').value='';document.getElementById('liMsg').textContent='';
+    document.getElementById('loginGate').style.display='none';
+    load();
+  }catch(e){msg.style.color='#c0392b';msg.textContent=e.message;b.disabled=false;}
+}
+function signOut(){TOKEN=null;try{sessionStorage.removeItem('sa_token');sessionStorage.removeItem('sa_refresh');}catch(e){}var g=document.getElementById('loginGate');if(g)g.style.display='flex';var b=document.getElementById('liBtn');if(b)b.disabled=false;}
+async function refreshToken(){try{var rt=sessionStorage.getItem('sa_refresh');if(!rt)return false;var r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:rt})});var j=await r.json();if(r.ok&&j.access_token){TOKEN=j.access_token;try{sessionStorage.setItem('sa_token',TOKEN);if(j.refresh_token)sessionStorage.setItem('sa_refresh',j.refresh_token);}catch(e){}return true;}}catch(e){}return false;}
+function boot(){if(TOKEN){document.getElementById('loginGate').style.display='none';load();}else{document.getElementById('loginGate').style.display='flex';}}
+
+/* ================= PEOPLE: 1-8 ranking + flexible column matching ================= */
+function rankFromTitle(title){
+  var t=' '+(title||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ')+' ';
+  var func=/(engineer|engineering|technolog|software|develop|\bdata\b|\bai\b|marketing|growth|demand|brand|content|product|design|\bux\b|\bui\b|sales|revenue|\bops\b|operations|customer|success|people|talent|recruit|human resource|\bhr\b)/.test(t);
+  if(/(chief executive|\bceo\b|founder|co-founder|cofounder|\bowner\b|\bpresident\b)/.test(t)&&!/vice president/.test(t))return 2;
+  if(/(chief operating|\bcoo\b)/.test(t))return 3;
+  if(/(talent|recruit|\bpeople\b|people ops|human resource|\bhr\b)/.test(t)&&/(head|chief|\bvp\b|vice president|director|lead|manager|partner)/.test(t))return 4;
+  if(/(\bcto\b|\bcmo\b|\bcpo\b|\bcro\b|chief technology|chief marketing|chief product|chief revenue)/.test(t))return 1;
+  if(/(vice president|\bvp\b|\bsvp\b|\bevp\b|director|head of|\bchief\b)/.test(t)&&func)return 1;
+  if(/(\bchief\b|\bcfo\b|\bcio\b|\bciso\b|general counsel|c-level|chief .* officer)/.test(t))return 5;
+  if(/(manager|team lead|\blead\b|principal)/.test(t))return 6;
+  if(/(senior|staff|specialist|architect|\bhead\b)/.test(t))return 7;
+  return 8;
+}
+function pick(row,cands,avoid){
+  var keys=Object.keys(row);avoid=avoid||[];
+  function nm(s){return String(s==null?'':s).toLowerCase().replace(/[^a-z0-9]/g,'');}
+  for(var ci=0;ci<cands.length;ci++){var cn=nm(cands[ci]);for(var ki=0;ki<keys.length;ki++){if(nm(keys[ki])===cn){var v=row[keys[ki]];if(v!=null&&String(v).trim()!=='')return String(v).trim();}}}
+  for(var ci2=0;ci2<cands.length;ci2++){var cn2=nm(cands[ci2]);for(var ki2=0;ki2<keys.length;ki2++){var kn=nm(keys[ki2]);if(kn.indexOf(cn2)>=0&&!avoid.some(function(a){return kn.indexOf(nm(a))>=0;})){var v2=row[keys[ki2]];if(v2!=null&&String(v2).trim()!=='')return String(v2).trim();}}}
+  return '';
+}
+function normLi(u){return (u||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('?')[0].replace(/\/+$/,'');}
+function personName(row){
+  var full=pick(row,['full name','contact name','person name','lead name','prospect name','name'],['company','first name','last name','user','file','domain','event']);
+  if(full)return full;
+  var f=pick(row,['first name','given name','firstname','first'],['company','last']);
+  var l=pick(row,['last name','surname','family name','lastname','last'],['company','first']);
+  return (f+' '+l).trim();
+}
+/* ================= STEP 2: Clay people ================= */
+async function uploadPeople(){
+  var inp=document.getElementById('peopleFile'),st=document.getElementById('pplStatus'),btn=document.getElementById('pplBtn');
+  if(!inp.files.length){st.innerHTML='<span style="color:var(--red)">Pick your Clay CSV first.</span>';return;}
+  btn.disabled=true;st.textContent='Reading file…';
+  try{
+    var today=new Date().toISOString().slice(0,10);
+    var p=await parseFile(inp.files[0]);
+    st.textContent='Matching people to your companies…';
+    var cos=await sbGet('companies?select=co_key&limit=10000');
+    var coset={};cos.forEach(function(c){coset[c.co_key]=1;});
+    var jobs=await sbGet('job_postings?select=job_key,company_key,category&limit=20000');
+    var jobsByCo={};jobs.forEach(function(j){(jobsByCo[j.company_key]=jobsByCo[j.company_key]||[]).push(j);});
+    var seen={},jcseen={},contacts=[],jclinks=[],unmatched=0,nocompany=0;
+    p.rows.forEach(function(r){
+      var name=personName(r);if(!name)return;
+      var company=pick(r,['company name','account name','organization','employer','company'],['linkedin','email','domain','url','size','industry','count','id']);
+      var cokey=normCo(company);
+      if(!cokey){nocompany++;return;}
+      if(!coset[cokey]){unmatched++;return;}
+      var title=pick(r,['job title','current title','title','position','role','headline'],['company','email','url','link']);
+      var li=pick(r,['person linkedin url','person linkedin','linkedin url','linkedin profile','profile url','linkedin'],['company']);
+      var email=pick(r,['work email','business email','email address','email'],['company','status','valid','verif','domain','personal']);
+      var ckey=li?('li:'+normLi(li)):(email?('em:'+email.toLowerCase()):('nm:'+cokey+'|'+normTitle(name)));
+      if(seen[ckey])return;seen[ckey]=1;
+      var rank=rankFromTitle(title);
+      var row={contact_key:ckey,company_key:cokey,name:name,title:title,rank:rank,linkedin_url:li||'',captured_date:today};
+      if(email)row.email=email;
+      contacts.push(row);
+      var cjobs=jobsByCo[cokey]||[];var pcat=classifyU(title);var top=(rank===2||rank===3||rank===4);
+      cjobs.forEach(function(j){if(top||j.category===pcat){var jk=j.job_key+'::'+ckey;if(!jcseen[jk]){jcseen[jk]=1;jclinks.push({job_key:j.job_key,contact_key:ckey});}}});
+    });
+    if(!contacts.length){st.innerHTML='<span style="color:var(--red)">No people matched a company from Step 1. '+(unmatched?unmatched+' people were at companies not in your list. ':'')+(nocompany?nocompany+' rows had no company column. ':'')+'Check the file has Name, Title, Company and LinkedIn columns, and that you loaded the scrapers first.</span>';btn.disabled=false;return;}
+    st.textContent='Saving '+contacts.length+' people…';
+    await sbWrite('contacts',contacts,'contact_key');
+    if(jclinks.length)await sbWrite('job_contacts',jclinks,'job_key,contact_key');
+    await sbWrite('import_log',[{log_date:today,step:'Clay people',file_name:inp.files[0].name,tool:'Clay',rows:p.rows.length,result:contacts.length+' matched'}],'id');
+    st.innerHTML='<span style="color:var(--green)">✓ Loaded '+contacts.length+' people, ranked 1–8 and linked to job posts.'+(unmatched?' ('+unmatched+' skipped — company not in your list.)':'')+' Refreshing…</span>';
+    inp.value='';await load();
+  }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
+  btn.disabled=false;
+}
+/* ================= STEP 3: enrichment + Trestle ================= */
+function truthyValid(v){var s=(v||'').toString().toLowerCase().trim();if(!s)return null;var num=parseFloat(s);if(!isNaN(num)&&/^-?\d*\.?\d+%?$/.test(s)){if(num===1)return true;if(num===0)return false;return num>1?num>=50:num>=0.5;}if(/^(true|valid|yes|y|connected|active|reachable|real|pass|passed|good|high)\b/.test(s))return true;if(/^(false|invalid|no|n|disconnected|inactive|unreachable|fail|failed|bad|low)\b/.test(s))return false;return null;}
+async function uploadEnrichment(){
+  var inp=document.getElementById('enrFile'),st=document.getElementById('enrStatus'),btn=document.getElementById('enrBtn'),sel=document.getElementById('enrTool');
+  if(!inp.files.length){st.innerHTML='<span style="color:var(--red)">Pick a file first.</span>';return;}
+  var parts=sel.value.split('|'),passNum=parseInt(parts[0]),tool=parts[1];
+  btn.disabled=true;st.textContent='Reading file…';
+  try{
+    var today=new Date().toISOString().slice(0,10);
+    var p=await parseFile(inp.files[0]);
+    st.textContent='Matching to your contacts…';
+    var cons=await sbGet('contacts?select=contact_key,name,company_key,email,linkedin_url,phone,phone_valid,found_pass&limit=50000');
+    var byLi={},byEmail={},byName={};
+    cons.forEach(function(c){if(c.linkedin_url)byLi[normLi(c.linkedin_url)]=c;if(c.email)byEmail[c.email.toLowerCase()]=c;byName[normTitle(c.name||'')+'|'+(c.company_key||'')]=c;});
+    var updates={},matched=0,filled=0;
+    p.rows.forEach(function(r){
+      var li=pick(r,['person linkedin url','linkedin url','linkedin profile','linkedin'],['company']);
+      var email=pick(r,['work email','business email','email address','email'],['company','status','valid','verif']);
+      var name=personName(r);
+      var company=pick(r,['company name','account name','company'],['linkedin','email','domain','url']);
+      var c=(li&&byLi[normLi(li)])||(email&&byEmail[email.toLowerCase()])||byName[normTitle(name)+'|'+normCo(company)]||null;
+      if(!c)return;matched++;
+      var u=updates[c.contact_key]||{contact_key:c.contact_key,_phone:c.phone};
+      if(passNum===0){
+        var valcol=pick(r,['is valid','isvalid','phone valid','valid','is connected','connected','active line','line status','status','result','activity score','activity'],['email','name']);
+        var v=truthyValid(valcol);if(v!==null)u.phone_valid=v;
+      }else{
+        var phone=pick(r,['mobile phone','mobile number','mobile','direct phone','direct dial','phone number','cell phone','cell','phone','telephone'],['valid','status','type','country','ext','count','company']);
+        var newemail=pick(r,['work email','business email','email address','email'],['company','status','valid','verif','personal']);
+        if(phone&&!u._phone){u.phone=phone;u.phone_source=tool;u.found_pass=passNum;u._phone=phone;filled++;}
+        if(newemail&&!c.email)u.email=newemail;
+      }
+      updates[c.contact_key]=u;
+    });
+    var rows=Object.keys(updates).map(function(k){var u=updates[k];delete u._phone;return u;}).filter(function(u){return Object.keys(u).length>1;});
+    if(!rows.length){st.innerHTML='<span style="color:var(--red)">Nothing matched your existing contacts. Load the Clay people (Step 2) first, and make sure this file has LinkedIn, email, or name + company to match on.</span>';btn.disabled=false;return;}
+    st.textContent='Saving '+rows.length+' updates…';
+    await sbWrite('contacts',rows,'contact_key');
+    var label=passNum===0?'Validate · Trestle':'Enrich · Pass '+passNum;
+    var result=passNum===0?(matched+' checked'):(filled+' new numbers');
+    await sbWrite('import_log',[{log_date:today,step:label,file_name:inp.files[0].name,tool:tool,rows:p.rows.length,result:result}],'id');
+    st.innerHTML='<span style="color:var(--green)">✓ '+tool+': matched '+matched+' contacts'+(passNum===0?', updated the real-phone flags.':', filled '+filled+' new phone numbers.')+' Refreshing…</span>';
+    inp.value='';await load();
+  }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
+  btn.disabled=false;
+}
+boot();
 </script></body></html>
