@@ -127,18 +127,20 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
     </div>
     <div id="pplStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
-  <div class="card"><div class="card-h"><h2>📞 Step 3 · Upload enrichment / validation</h2></div><div class="card-b">
-    <div class="muted" style="margin-bottom:10px">Pick which tool this file came from, then upload it. Enrichment tools fill in phone &amp; email (first tool to find a number wins — no double-spend). Trestle marks whether each number is a real, reachable line.</div>
+  <div class="card"><div class="card-h"><h2>📞 Step 3 · Upload enrichment</h2></div><div class="card-b">
+    <div class="muted" style="margin-bottom:10px">Pick which tool this file came from, then upload it. Each tool fills in phone &amp; email — the first tool to find a number wins, so you never pay twice for the same person.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <select id="enrTool" style="font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:7px">
-        <option value="1|LeadMagic">Enrichment · Pass 1 — LeadMagic</option>
-        <option value="2|Prospero">Enrichment · Pass 2 — Prospero</option>
-        <option value="3|People Data Labs">Enrichment · Pass 3 — People Data Labs</option>
-        <option value="0|Trestle">Validation — Trestle (real-phone check)</option>
+        <option value="LeadMagic">LeadMagic</option>
+        <option value="Prospeo">Prospeo</option>
+        <option value="People Data Labs">People Data Labs</option>
+        <option value="ZoomInfo">ZoomInfo</option>
       </select>
       <input type="file" id="enrFile" accept=".csv" style="font-size:13px">
       <button class="btn primary" onclick="uploadEnrichment()" id="enrBtn">Load to database</button>
     </div>
+    <div class="muted" style="margin-top:10px;font-size:12px">Run the tools in any order you like — the first one to find a number for a person wins. After each upload you'll get a file of everyone still missing a phone or email.</div>
+    <div style="margin-top:10px"><button class="btn" onclick="downloadMisses()" style="border:1px solid var(--line)">⬇ Download contacts still missing phone / email</button></div>
     <div id="enrStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
   <div class="card"><div class="card-h"><h2>🗂 Import log</h2><span class="muted">every file you've uploaded, by day, step &amp; tool</span></div>
@@ -157,7 +159,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
   <div class="stat-grid" id="aStats"></div>
   <div class="card"><div class="card-h"><h2>📞 Numbers found by tool</h2><span class="muted">which tool is giving you the most</span></div>
     <div class="card-b" id="toolBars"></div></div>
-  <div class="card"><div class="card-h"><h2>Hit rate — of the people each tool was given</h2></div>
+  <div class="card"><div class="card-h"><h2>What's still missing</h2><span class="muted">who to chase with another tool</span></div>
     <div class="card-b" id="hitBars"></div></div>
 </section>
 
@@ -203,12 +205,12 @@ const SB_URL='https://lgilrejwfixeolfkiemy.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxnaWxyZWp3Zml4ZW9sZmtpZW15Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MDc1MzQsImV4cCI6MjExMTI4MzUzNH0.oOZgZK5E2rGxtewdrDh8ARpz1DjbY-oeVND0Bd8Fp2o';
 const TIER={1:'Hiring mgr',2:'CEO / Founder',3:'COO',4:'Talent / HR',5:'C-suite',6:'Manager',7:'Senior IC',8:'Other'};
 let TOKEN=null; try{TOKEN=sessionStorage.getItem('sa_token')||null;}catch(e){}
-let DB={analytics:{attempt:{1:0,2:0,3:0},found:{1:0,2:0,3:0},missing:0,total:0},log:[],stats:{total_roles:0,dropped:'—'}};
+let DB={analytics:{attempt:{1:0,2:0,3:0,4:0},found:{1:0,2:0,3:0,4:0},missing:0,total:0},coverage:{companies:0,withPpl:0,noPpl:0,over10:0,avg:0},log:[],stats:{total_roles:0,dropped:'—'}};
 let companies=[];
 const catMap={'engineering_ai':'Engineering / AI','marketing':'Marketing','product':'Product','design':'Design','cs':'Customer Success','ops':'Operations','other':'Other'};
 const catBadge=l=>{const m={'Engineering / AI':'b-eng','Marketing':'b-mkt'};return `<span class="badge ${m[l]||'b-other'}">${l}</span>`};
 const rankBadge=r=>`<span class="rankb r${r}"><span class="rn">${r}</span>${TIER[r]}</span>`;
-const enrPill=p=>p.pass?`<span class="enr ok">✓ Pass ${p.pass} · ${p.tool}</span>`:`<span class="enr miss">Still missing</span>`;
+const enrPill=p=>p.tool?`<span class="enr ok">✓ ${p.tool}</span>`:`<span class="enr miss">no number yet</span>`;
 function renderStats(){
   const fresh=companies.reduce((a,c)=>a+c.fresh_count,0), ppl=companies.reduce((a,c)=>a+c.people.length,0);
   document.getElementById('stats').innerHTML=[['Companies hiring',companies.length],['Fresh roles (≤15d)',fresh],['Total open roles',DB.stats.total_roles],['Contacts mapped',ppl],['Dropped (off-ICP)',DB.stats.dropped]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
@@ -226,7 +228,7 @@ function renderList(){
   renderStats();
 }
 let cc=null;
-function miniPerson(p){return `<div class="prow"><div class="av">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div><div style="flex:1"><div class="pname">${p.name} ${rankBadge(p.rank)}</div><div class="ptitle">${p.title}</div></div><div style="text-align:right">${enrPill(p)}<div class="contactline">${p.phone?('📞 '+p.phone+(p.valid?' ✓':' ✗')):'📞 —'} &nbsp; ${p.email?'✉️ ✓':'✉️ —'}</div></div></div>`}
+function miniPerson(p){return `<div class="prow"><div class="av">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div><div style="flex:1"><div class="pname">${p.name} ${rankBadge(p.rank)}</div><div class="ptitle">${p.title}</div></div><div style="text-align:right">${enrPill(p)}<div class="contactline">${p.phone?('📞 '+p.phone):'📞 —'} &nbsp; ${p.email?'✉️ ✓':'✉️ —'}</div></div></div>`}
 function openCo(i){
   const c=companies[i]; cc=c;
   document.getElementById('cLogo').textContent=c.name[0];
@@ -244,7 +246,7 @@ function openCo(i){
 }
 function fullPerson(p){return `<div class="prow" style="padding:14px 18px;border-top:1px solid var(--line)"><div class="av" style="width:42px;height:42px;font-size:14px">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
   <div style="flex:1"><div class="pname" style="font-size:14px">${p.name} ${rankBadge(p.rank)}</div><div class="ptitle">${p.title}</div>
-  <div class="contactline">${p.email?'✉️ '+p.email:'✉️ no email yet'} &nbsp;·&nbsp; ${p.phone?'📞 '+p.phone+(p.valid?' · ✓ Trestle':' · ✗ unvalidated'):'📞 no number yet'} &nbsp;·&nbsp; 🔗 ${p.li}</div></div>
+  <div class="contactline">${p.email?'✉️ '+p.email:'✉️ no email yet'} &nbsp;·&nbsp; ${p.phone?'📞 '+p.phone:'📞 no number yet'} &nbsp;·&nbsp; 🔗 ${p.li}</div></div>
   <div style="text-align:right">${enrPill(p)}</div></div>`}
 function openJob(ci,ji){
   const c=companies[ci], j=c.jobs[ji]; cc=c;
@@ -305,16 +307,12 @@ document.querySelectorAll('[data-nav]').forEach(el=>el.addEventListener('click',
 // log + analytics
 function renderMeta(){
 document.getElementById('logRows').innerHTML=DB.log.length?DB.log.map(r=>`<tr><td>${r.date}</td><td>${r.step}</td><td class="co" style="font-weight:400">${r.file}</td><td><span class="badge b-other">${r.tool}</span></td><td>${r.rows}</td><td class="muted">${r.result}</td></tr>`).join(''):'<tr><td colspan="6" class="muted" style="padding:20px;text-align:center">No files imported yet.</td></tr>';
-const A=DB.analytics, tools={1:'LeadMagic',2:'Prospero',3:'People Data Labs'};
-const got=A.found[1]+A.found[2]+A.found[3], pct=A.total?Math.round(got/A.total*100):0;
-document.getElementById('aStats').innerHTML=[['Contacts total',A.total],['Got a number',got+(A.total?' ('+pct+'%)':'')],['Still missing',A.missing],['LeadMagic found',A.found[1]],['Best hit-rate',A.total?'LeadMagic':'—']].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
-const maxF=Math.max(A.found[1],A.found[2],A.found[3],1);
-document.getElementById('toolBars').innerHTML=[1,2,3].map(p=>`<div class="bar-row"><div class="bar-lab">${tools[p]} (Pass ${p})</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(A.found[p]/maxF*100)}%">${A.found[p]}</div></div></div>`).join('')+(A.total?`<p class="muted">LeadMagic is finding the most numbers — keep it as Pass 1.</p>`:`<p class="muted">No enrichment data yet — this fills in after your first run.</p>`);
-document.getElementById('hitBars').innerHTML=[1,2,3].map(p=>{const hr=A.attempt[p]?Math.round(A.found[p]/A.attempt[p]*100):0;return `<div class="bar-row"><div class="bar-lab">${tools[p]}</div><div class="bar-track"><div class="bar-fill" style="width:${hr}%">${hr}% (${A.found[p]}/${A.attempt[p]})</div></div></div>`}).join('');
-function setx(id,v){const e=document.getElementById(id);if(e)e.textContent=v;}
-setx('p1found',A.found[1]+' found');setx('p1miss',(A.attempt[1]-A.found[1])+' still missing');
-setx('p2found',A.found[2]+' found');setx('p2miss',(A.attempt[2]-A.found[2])+' still missing');
-setx('p3found',A.found[3]+' found');setx('p3miss',A.missing+' still missing after 3 passes');
+const A=DB.analytics, CV=DB.coverage||{companies:0,withPpl:0,noPpl:0,over10:0,avg:0};
+const pPct=A.total?Math.round(A.withPhone/A.total*100):0, ePct=A.total?Math.round(A.withEmail/A.total*100):0;
+document.getElementById('aStats').innerHTML=[['Companies',CV.companies],['Companies with contacts',CV.withPpl],['Companies with no one found',CV.noPpl],['Companies with 10+ contacts',CV.over10],['Avg contacts / company',CV.avg.toFixed(1)],['Contacts total',A.total],['Have a phone',A.withPhone+(A.total?' ('+pPct+'%)':'')],['Have an email',A.withEmail+(A.total?' ('+ePct+'%)':'')]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+const tf=A.toolFound||{}, names=Object.keys(tf).sort((a,b)=>tf[b]-tf[a]), maxF=Math.max(1,...names.map(n=>tf[n]));
+document.getElementById('toolBars').innerHTML=names.length?names.map(n=>`<div class="bar-row"><div class="bar-lab">${n}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(tf[n]/maxF*100)}%">${tf[n]}</div></div></div>`).join(''):`<p class="muted">No phone numbers found yet — this fills in after you upload enrichment files.</p>`;
+document.getElementById('hitBars').innerHTML=[['Missing a phone',A.missPhone],['Missing an email',A.missEmail]].map(([l,n])=>{const pm=A.total?Math.round(n/A.total*100):0;return `<div class="bar-row"><div class="bar-lab">${l}</div><div class="bar-track"><div class="bar-fill" style="width:${pm}%">${n}</div></div></div>`}).join('')+`<p class="muted">Use “Download contacts still missing phone / email” in Import / Enrich to chase these with another tool.</p>`;
 }
 function dl(rows,name){const csv=rows.map(r=>r.map(x=>`"${String(x||'').replace(/"/g,'""')}"`).join(',')).join('\n');const b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
 function exportJob(){dl([['Company','Job Post','Name','Title','Rank','Email','Phone','Phone status','LinkedIn'],...(window._jobexport||[])],'people_for_post.csv')}
@@ -326,7 +324,7 @@ const EHEAD=['Captured day','Company','Website','Size','Job posts','Name','Title
 function perCompanyRows(c){
   const byName={};
   c.jobs.forEach(j=>j.people.forEach(pi=>{const p=c.people[pi];(byName[p.name]=byName[p.name]||{p,posts:new Set()}).posts.add(j.title);}));
-  return Object.values(byName).sort((a,b)=>a.p.rank-b.p.rank).map(({p,posts})=>[c.captured,c.name,c.website,c.size,[...posts].join(' | '),p.name,p.title,'#'+p.rank+' '+TIER[p.rank],p.email,p.phone,p.valid?'validated':(p.phone?'unvalidated':''),p.li,p.pass?('Pass '+p.pass+' · '+p.tool):'missing']);
+  return Object.values(byName).sort((a,b)=>a.p.rank-b.p.rank).map(({p,posts})=>[c.captured,c.name,c.website,c.size,[...posts].join(' | '),p.name,p.title,'#'+p.rank+' '+TIER[p.rank],p.email,p.phone,p.phone?'has number':'',p.li,p.tool||(p.phone?'found':'missing')]);
 }
 function exportFiltered(){
   const rows=[EHEAD]; getFiltered().forEach(c=>perCompanyRows(c).forEach(r=>rows.push(r)));
@@ -358,9 +356,15 @@ async function load(){
     comps.forEach(c=>{c.jobs.sort((a,b)=>(a.fresh===b.fresh)?a.days-b.days:(a.fresh?-1:1));c.jobs.forEach((j,i)=>j.idx=i);c.fresh_count=c.jobs.filter(j=>j.fresh).length;c.total=c.jobs.length;});
     comps.sort((a,b)=>(b.fresh_count-a.fresh_count)||(b.total-a.total)||a.name.localeCompare(b.name));
     companies=comps.map((c,i)=>({...c,_i:i}));
-    let total=0,f1=0,f2=0,f3=0,miss=0;
-    companies.forEach(c=>c.people.forEach(p=>{total++;if(p.pass===1)f1++;else if(p.pass===2)f2++;else if(p.pass===3)f3++;else miss++;}));
-    DB.analytics={attempt:{1:total,2:total-f1,3:total-f1-f2},found:{1:f1,2:f2,3:f3},missing:miss,total:total};
+    let total=0,withPhone=0,withEmail=0;var toolFound={};
+    companies.forEach(c=>c.people.forEach(p=>{total++;if(p.phone){withPhone++;var tn=p.tool||'Unknown';toolFound[tn]=(toolFound[tn]||0)+1;}if(p.email)withEmail++;}));
+    DB.analytics={toolFound:toolFound,total:total,withPhone:withPhone,withEmail:withEmail,missPhone:total-withPhone,missEmail:total-withEmail};
+    // company-level coverage stats
+    var withPpl=companies.filter(c=>c.people.length>0).length;
+    var noPpl=companies.filter(c=>c.people.length===0).length;
+    var over10=companies.filter(c=>c.people.length>10).length;
+    var avgPer=companies.length?(total/companies.length):0;
+    DB.coverage={companies:companies.length,withPpl:withPpl,noPpl:noPpl,over10:over10,avg:avgPer};
     DB.log=log.map(r=>({date:r.log_date||'',step:r.step||'',file:r.file_name||'',tool:r.tool||'',rows:r.rows||0,result:r.result||''}));
     DB.stats={total_roles:companies.reduce((a,c)=>a+c.total,0),dropped:'—'};
     populateDay();renderList();renderMeta();
@@ -605,19 +609,26 @@ async function uploadPeople(){
 }
 /* ================= STEP 3: enrichment + Trestle ================= */
 function truthyValid(v){var s=(v||'').toString().toLowerCase().trim();if(!s)return null;var num=parseFloat(s);if(!isNaN(num)&&/^-?\d*\.?\d+%?$/.test(s)){if(num===1)return true;if(num===0)return false;return num>1?num>=50:num>=0.5;}if(/^(true|valid|yes|y|connected|active|reachable|real|pass|passed|good|high)\b/.test(s))return true;if(/^(false|invalid|no|n|disconnected|inactive|unreachable|fail|failed|bad|low)\b/.test(s))return false;return null;}
+function missesRows(){
+  var rows=[['Company','Company Website','Name','Title','Rank','LinkedIn','Email','Phone','Missing']];
+  companies.forEach(function(c){c.people.forEach(function(p){var noP=!p.phone,noE=!p.email;if(noP||noE)rows.push([c.name,c.website||'',p.name,p.title,p.rank,p.li||'',p.email||'',p.phone||'',(noP&&noE)?'phone + email':(noP?'phone':'email')]);});});
+  return rows;
+}
+function dlMisses(){var r=missesRows();if(r.length<=1)return 0;dl(r,'contacts_missing_info_'+new Date().toISOString().slice(0,10)+'.csv');return r.length-1;}
+function downloadMisses(){var n=dlMisses();if(!n)alert('Everyone already has both a phone and an email — no strays to chase.');}
 async function uploadEnrichment(){
   var inp=document.getElementById('enrFile'),st=document.getElementById('enrStatus'),btn=document.getElementById('enrBtn'),sel=document.getElementById('enrTool');
   if(!inp.files.length){st.innerHTML='<span style="color:var(--red)">Pick a file first.</span>';return;}
-  var parts=sel.value.split('|'),passNum=parseInt(parts[0]),tool=parts[1];
+  var tool=sel.value;
   btn.disabled=true;st.textContent='Reading file…';
   try{
     var today=new Date().toISOString().slice(0,10);
     var p=await parseFile(inp.files[0]);
     st.textContent='Matching to your contacts…';
-    var cons=await sbGet('contacts?select=contact_key,name,company_key,email,linkedin_url,phone,phone_valid,found_pass&limit=50000');
+    var cons=await sbGet('contacts?select=contact_key,name,company_key,email,linkedin_url,phone&limit=50000');
     var byLi={},byEmail={},byName={};
     cons.forEach(function(c){if(c.linkedin_url)byLi[normLi(c.linkedin_url)]=c;if(c.email)byEmail[c.email.toLowerCase()]=c;byName[normTitle(c.name||'')+'|'+(c.company_key||'')]=c;});
-    var updates={},matched=0,filled=0;
+    var updates={},matched=0,filledPhone=0,filledEmail=0;
     p.rows.forEach(function(r){
       var li=pick(r,['person linkedin url','linkedin url','linkedin profile','linkedin'],['company']);
       var email=pick(r,['work email','business email','email address','email'],['company','status','valid','verif']);
@@ -625,27 +636,21 @@ async function uploadEnrichment(){
       var company=pick(r,['company name','account name','company'],['linkedin','email','domain','url']);
       var c=(li&&byLi[normLi(li)])||(email&&byEmail[email.toLowerCase()])||byName[normTitle(name)+'|'+normCo(company)]||null;
       if(!c)return;matched++;
-      var u=updates[c.contact_key]||{contact_key:c.contact_key,_phone:c.phone};
-      if(passNum===0){
-        var valcol=pick(r,['is valid','isvalid','phone valid','valid','is connected','connected','active line','line status','status','result','activity score','activity'],['email','name']);
-        var v=truthyValid(valcol);if(v!==null)u.phone_valid=v;
-      }else{
-        var phone=pick(r,['mobile phone','mobile number','mobile','direct phone','direct dial','phone number','cell phone','cell','phone','telephone'],['valid','status','type','country','ext','count','company']);
-        var newemail=pick(r,['work email','business email','email address','email'],['company','status','valid','verif','personal']);
-        if(phone&&!u._phone){u.phone=phone;u.phone_source=tool;u.found_pass=passNum;u._phone=phone;filled++;}
-        if(newemail&&!c.email)u.email=newemail;
-      }
+      var u=updates[c.contact_key]||{contact_key:c.contact_key,_phone:c.phone,_email:c.email};
+      var phone=pick(r,['mobile phone','mobile number','mobile','direct phone','direct dial','phone number','cell phone','cell','phone','telephone'],['valid','status','type','country','ext','count','company']);
+      var newemail=pick(r,['work email','business email','email address','email'],['company','status','valid','verif','personal']);
+      if(phone&&!u._phone){u.phone=phone;u.phone_source=tool;u._phone=phone;filledPhone++;}
+      if(newemail&&!u._email){u.email=newemail;u._email=newemail;filledEmail++;}
       updates[c.contact_key]=u;
     });
-    var rows=Object.keys(updates).map(function(k){var u=updates[k];delete u._phone;return u;}).filter(function(u){return Object.keys(u).length>1;});
+    var rows=Object.keys(updates).map(function(k){var u=updates[k];delete u._phone;delete u._email;return u;}).filter(function(u){return Object.keys(u).length>1;});
     if(!rows.length){st.innerHTML='<span style="color:var(--red)">Nothing matched your existing contacts. Load the Clay people (Step 2) first, and make sure this file has LinkedIn, email, or name + company to match on.</span>';btn.disabled=false;return;}
     st.textContent='Saving '+rows.length+' updates…';
     await sbWrite('contacts',rows,'contact_key');
-    var label=passNum===0?'Validate · Trestle':'Enrich · Pass '+passNum;
-    var result=passNum===0?(matched+' checked'):(filled+' new numbers');
-    await sbWrite('import_log',[{log_date:today,step:label,file_name:inp.files[0].name,tool:tool,rows:p.rows.length,result:result}],'id');
-    st.innerHTML='<span style="color:var(--green)">✓ '+tool+': matched '+matched+' contacts'+(passNum===0?', updated the real-phone flags.':', filled '+filled+' new phone numbers.')+' Refreshing…</span>';
+    await sbWrite('import_log',[{log_date:today,step:'Enrich · '+tool,file_name:inp.files[0].name,tool:tool,rows:p.rows.length,result:filledPhone+' phones, '+filledEmail+' emails'}],'id');
     inp.value='';await load();
+    var misses=dlMisses();
+    st.innerHTML='<span style="color:var(--green)">✓ '+tool+': matched '+matched+' contacts, filled '+filledPhone+' new phone number'+(filledPhone===1?'':'s')+' and '+filledEmail+' new email'+(filledEmail===1?'':'s')+'.'+(misses?'<br>⬇ Downloaded '+misses+' contact'+(misses===1?'':'s')+' still missing a phone or email — run them through your next tool.':' Everyone now has a phone and email! 🎉')+'</span>';
   }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
   btn.disabled=false;
 }
