@@ -26,10 +26,13 @@
 .filters input,.filters select{padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:13px;font-family:inherit;color:var(--ink)}
 .search{flex:1;min-width:220px}.toggle{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
 table{width:100%;border-collapse:collapse}
-th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:11px 16px;border-bottom:1px solid var(--line);background:#faf6ee}
-td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);padding:9px 12px;border-bottom:1px solid var(--line);background:#faf6ee;white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:13px;white-space:nowrap}
+td.wrap{white-space:normal}
+td.tr{max-width:230px;overflow:hidden;text-overflow:ellipsis}
+td.trs{max-width:150px;overflow:hidden;text-overflow:ellipsis}
 tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-child td{border-bottom:none}
-.co{font-weight:600}.co small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+.co{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis}.co small{display:block;color:var(--muted);font-weight:400;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
 .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap}
 .b-eng{background:var(--primary-soft);color:#1e40af}.b-mkt{background:#fdecd9;color:var(--accent-dark)}.b-fresh{background:var(--green-soft);color:#166534}.b-exp{background:#ece6d8;color:#8a8168}.b-other{background:#eceef2;color:#475569}
 .rankb{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:7px;font-size:11px;font-weight:700}
@@ -165,6 +168,11 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
     <div class="card-b" id="toolBars"></div></div>
   <div class="card"><div class="card-h"><h2>What's still missing</h2><span class="muted">who to chase with another tool</span></div>
     <div class="card-b" id="hitBars"></div></div>
+  <div class="card"><div class="card-h"><h2>📅 Job posts by day</h2><span class="muted">how many you pulled in, day by day</span></div>
+    <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin:0" id="jpDayTiles"></div>
+    <div class="card-b" id="jpDayBars"></div></div>
+  <div class="card"><div class="card-h"><h2>🔁 Companies hiring again</h2><span class="muted">already in your list, posting fresh roles</span><button class="btn sm" style="margin-left:auto" onclick="showHiringAgain()">See all →</button></div>
+    <div class="card-b" id="hiringAgain"></div></div>
 </section>
 
 <section id="allco" class="screen">
@@ -187,14 +195,21 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
       <div style="position:relative;display:inline-block"><button class="btn sm" id="postedBtn" onclick="toggleMdd('posted')" style="border:1px solid var(--line)">Posted: All ▾</button><div id="postedPanel" style="display:none;position:absolute;z-index:60;top:34px;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px;max-height:230px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.15);min-width:150px"></div></div>
       <div style="position:relative;display:inline-block"><button class="btn sm" id="importBtn" onclick="toggleMdd('import')" style="border:1px solid var(--line)">Imported: All ▾</button><div id="importPanel" style="display:none;position:absolute;z-index:60;top:34px;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px;max-height:230px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.15);min-width:150px"></div></div>
     </div>
-    <div style="overflow-x:auto"><table><thead><tr><th>First name</th><th>Last name</th><th>Rank</th><th>Title</th><th>Company</th><th>Website</th><th>Phone</th><th>Email</th><th>Data source</th><th>Job post</th><th>Job post URL</th><th>Posted</th><th>Imported</th></tr></thead><tbody id="ctRows"></tbody></table></div></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>First name</th><th>Last name</th><th>Rank</th><th>Title</th><th>Company</th><th>Phone</th><th>Email</th><th>Data source</th><th>Job post</th><th>Posted</th><th>Imported</th></tr></thead><tbody id="ctRows"></tbody></table></div></div>
 </section>
 
 <section id="jobposts" class="screen">
-  <div class="muted" style="margin-bottom:10px">Click a bucket below to see those posts.</div>
-  <div class="stat-grid" style="grid-template-columns:repeat(3,1fr)" id="jpStats"></div>
-  <div class="card"><div class="card-h"><h2 id="jpTitle">Job posts</h2><span class="muted" id="jpCount"></span></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>Job post</th><th>Company</th><th>Category</th><th>Posted</th><th>Age</th><th></th></tr></thead><tbody id="jpRows"></tbody></table></div></div>
+  <div class="muted" style="margin-bottom:10px">Click a bucket to filter by freshness, or use the filters below.</div>
+  <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)" id="jpStats"></div>
+  <div class="card"><div class="card-h"><h2 id="jpTitle">Job posts</h2><span class="muted" id="jpCount"></span>
+    <button class="btn primary sm" style="margin-left:auto" onclick="exportJobPosts()">⬇ Export job posts</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 2px 12px">
+      <input class="search" id="jpq" placeholder="🔍 Search…" oninput="renderJobposts()" style="max-width:200px">
+      <select id="jpContacts" onchange="renderJobposts()"><option value="">Any contacts</option><option value="has">Company has contacts</option><option value="none">No contacts yet</option></select>
+      <div style="position:relative;display:inline-block"><button class="btn sm" id="jpPostedBtn" onclick="toggleJpMdd('posted')" style="border:1px solid var(--line)">Posted: All ▾</button><div id="jpPostedPanel" style="display:none;position:absolute;z-index:60;top:34px;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px;max-height:230px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.15);min-width:150px"></div></div>
+      <div style="position:relative;display:inline-block"><button class="btn sm" id="jpAddedBtn" onclick="toggleJpMdd('added')" style="border:1px solid var(--line)">Added: All ▾</button><div id="jpAddedPanel" style="display:none;position:absolute;z-index:60;top:34px;left:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px;max-height:230px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.15);min-width:150px"></div></div>
+    </div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Job post</th><th>Company</th><th>Category</th><th>Contacts</th><th>Posted</th><th>Added</th><th>Age</th><th></th></tr></thead><tbody id="jpRows"></tbody></table></div></div>
 </section>
 
 </div></div></div>
@@ -326,19 +341,17 @@ function renderContacts(){
   document.getElementById('ctCount').textContent=list.length+' contacts'+(nNew?' · '+nNew+' new':'');
   const web=u=>u?(u.startsWith('http')?u:'https://'+u):'';
   document.getElementById('ctRows').innerHTML=list.slice(0,1500).map(x=>{const j=pickJob(x),nm=splitName(x.p.name);return `<tr class="clk" onclick="openCo(${x.c._i})">
-    <td class="co">${nm.first||x.p.name}${x.p.exported?' <span class="badge b-other" style="font-size:9px" title="Already sent to CRM">sent</span>':''}</td>
+    <td class="co" style="font-weight:600">${nm.first||x.p.name}${x.p.exported?' <span class="badge b-other" style="font-size:9px" title="Already sent to CRM">sent</span>':''}</td>
     <td>${nm.last||'<span class="muted">—</span>'}</td>
     <td>${rankBadge(x.p.rank)}</td>
-    <td>${x.p.title}</td>
-    <td>${x.c.name}</td>
-    <td>${x.c.website?`<a href="${web(x.c.website)}" target="_blank" onclick="event.stopPropagation()">${x.c.website.replace(/^https?:\/\//,'').replace(/\/$/,'')}</a>`:'<span class="muted">—</span>'}</td>
+    <td class="tr" title="${(x.p.title||'').replace(/"/g,'&quot;')}">${x.p.title||'<span class="muted">—</span>'}</td>
+    <td class="co" title="${(x.c.name||'').replace(/"/g,'&quot;')}">${x.c.name}${x.c.website?`<small><a href="${web(x.c.website)}" target="_blank" onclick="event.stopPropagation()" style="color:var(--muted)">${x.c.website.replace(/^https?:\/\//,'').replace(/\/$/,'')}</a></small>`:''}</td>
     <td>${x.p.phone?x.p.phone:'<span class="muted">—</span>'}</td>
-    <td>${x.p.email?'✓':'<span class="muted">—</span>'}</td>
+    <td style="text-align:center">${x.p.email?'✓':'<span class="muted">—</span>'}</td>
     <td>${x.p.tool?`<span class="badge b-other">${x.p.tool}</span>`:'<span class="muted">—</span>'}</td>
-    <td>${j?j.title:'<span class="muted">—</span>'}</td>
-    <td>${j&&j.url?`<a href="${j.url}" target="_blank" onclick="event.stopPropagation()">View ↗</a>`:'<span class="muted">—</span>'}</td>
+    <td class="tr" title="${j?(j.title||'').replace(/"/g,'&quot;'):''}">${j?(j.url?`<a href="${j.url}" target="_blank" onclick="event.stopPropagation()">${j.title} ↗</a>`:j.title):'<span class="muted">—</span>'}</td>
     <td class="muted">${j?(j.posted||'—'):'—'}</td>
-    <td class="muted">${x.p.imported||'—'}</td></tr>`;}).join('')||'<tr><td colspan="13" class="muted" style="padding:24px;text-align:center">No contacts match these filters.</td></tr>';
+    <td class="muted">${x.p.imported||'—'}</td></tr>`;}).join('')||'<tr><td colspan="11" class="muted" style="padding:24px;text-align:center">No contacts match these filters.</td></tr>';
 }
 const OUTHEAD=['Person first name','Person last name','Person title','Rank','Person email','Person phone','Company','Company website','Job post title','Job post URL','Job posted date','Import date','Data source'];
 function outreachRows(list){const rows=[OUTHEAD];list.forEach(x=>{const j=pickJob(x),nm=splitName(x.p.name);rows.push([nm.first,nm.last,x.p.title,x.p.rank,x.p.email||'',x.p.phone||'',x.c.name,x.c.website||'',j?cleanTitle(j.title):'',j&&j.url?j.url:'',j?(j.posted||''):'',x.p.imported||'',x.p.tool||'']);});return rows;}
@@ -355,17 +368,43 @@ async function exportNew(){
   catch(e){ alert('Exported the file, but could not mark them as sent: '+e.message+'\n\nIf it mentions a column, run add_export_tracking.sql in Supabase once.'); }
 }
 function jpBucketOf(j){if(!j.fresh)return 'expired';if(j.days<=7)return 'fresh7';return 'fresh14';}
-let jpBucket='fresh7';
-function setBucket(b){jpBucket=b;renderJobposts();}
+let jpBucket='';
+function setBucket(b){jpBucket=(jpBucket===b)?'':b;renderJobposts();}
 const JPLAB={fresh7:'Active · 0–7 days',fresh14:'Active · 7–14 days',expired:'Expired · 15+ days'};
+const jpPostedSel=new Set(),jpAddedSel=new Set();
+function jpMddSet(w){return w==='posted'?jpPostedSel:jpAddedSel;}
+function jpMddDates(w){var out=new Set();companies.forEach(c=>c.jobs.forEach(j=>{var v=w==='posted'?j.posted:j.added;if(v)out.add(v);}));return [...out].sort().reverse();}
+function jpUpdateBtn(w){var s=jpMddSet(w),id='jp'+(w==='posted'?'Posted':'Added')+'Btn',b=document.getElementById(id);if(b)b.textContent=(w==='posted'?'Posted: ':'Added: ')+(s.size?s.size+' date'+(s.size>1?'s':''):'All')+' ▾';}
+function populateJpFilters(){['posted','added'].forEach(function(w){var panel=document.getElementById('jp'+(w==='posted'?'Posted':'Added')+'Panel');if(!panel)return;var dts=jpMddDates(w),s=jpMddSet(w);[...s].forEach(v=>{if(dts.indexOf(v)<0)s.delete(v);});panel.innerHTML='<div style="padding:2px 4px 6px"><a href="#" onclick="clearJpMdd(\''+w+'\');return false" style="font-size:12px">Clear</a></div>'+(dts.length?dts.map(d=>'<label style="display:block;padding:3px 4px;font-size:12.5px;cursor:pointer;white-space:nowrap"><input type="checkbox" value="'+d+'" '+(s.has(d)?'checked':'')+' onchange="toggleJpMddVal(\''+w+'\',this.value,this.checked)"> '+d+'</label>').join(''):'<div class="muted" style="font-size:12px;padding:4px">none</div>');jpUpdateBtn(w);});}
+function toggleJpMdd(w){var p=document.getElementById('jp'+(w==='posted'?'Posted':'Added')+'Panel'),open=p.style.display!=='none';['posted','added'].forEach(x=>{var e=document.getElementById('jp'+(x==='posted'?'Posted':'Added')+'Panel');if(e)e.style.display='none';});if(!open)p.style.display='block';}
+function toggleJpMddVal(w,val,on){var s=jpMddSet(w);if(on)s.add(val);else s.delete(val);jpUpdateBtn(w);renderJobposts();}
+function clearJpMdd(w){jpMddSet(w).clear();populateJpFilters();renderJobposts();}
+function jpFiltered(){
+  var q=((document.getElementById('jpq')||{}).value||'').toLowerCase(),cf=(document.getElementById('jpContacts')||{}).value||'';
+  var all=[];companies.forEach(c=>c.jobs.forEach(j=>all.push({j,c})));
+  var list=all;
+  if(jpBucket)list=list.filter(({j})=>jpBucketOf(j)===jpBucket);
+  if(q)list=list.filter(({j,c})=>(j.title+' '+c.name).toLowerCase().includes(q));
+  if(cf==='has')list=list.filter(({c})=>c.people.length>0);
+  if(cf==='none')list=list.filter(({c})=>c.people.length===0);
+  if(jpPostedSel.size)list=list.filter(({j})=>jpPostedSel.has(j.posted));
+  if(jpAddedSel.size)list=list.filter(({j})=>jpAddedSel.has(j.added));
+  list=list.slice().sort((a,b)=>a.j.days-b.j.days);
+  return {all,list};
+}
 function renderJobposts(){
-  const all=[];companies.forEach(c=>c.jobs.forEach(j=>all.push({j,c})));
-  const counts={fresh7:0,fresh14:0,expired:0};all.forEach(({j})=>counts[jpBucketOf(j)]++);
-  document.getElementById('jpStats').innerHTML=['fresh7','fresh14','expired'].map(b=>`<div class="stat" style="cursor:pointer;${jpBucket===b?'outline:2px solid var(--accent);outline-offset:-1px':''}" onclick="setBucket('${b}')"><div class="n">${counts[b]}</div><div class="l">${JPLAB[b]}</div></div>`).join('');
-  const list=all.filter(({j})=>jpBucketOf(j)===jpBucket).sort((a,b)=>a.j.days-b.j.days);
-  document.getElementById('jpTitle').textContent=JPLAB[jpBucket];
+  var f=jpFiltered(),all=f.all,list=f.list;
+  var counts={fresh7:0,fresh14:0,expired:0};all.forEach(({j})=>counts[jpBucketOf(j)]++);
+  document.getElementById('jpStats').innerHTML=[['',' All posts',all.length],['fresh7',JPLAB.fresh7,counts.fresh7],['fresh14',JPLAB.fresh14,counts.fresh14],['expired',JPLAB.expired,counts.expired]].map(([b,lab,n])=>`<div class="stat" style="cursor:pointer;${jpBucket===b?'outline:2px solid var(--accent);outline-offset:-1px':''}" onclick="setBucket('${b}')"><div class="n">${n}</div><div class="l">${lab}</div></div>`).join('');
+  document.getElementById('jpTitle').textContent=jpBucket?JPLAB[jpBucket]:'All job posts';
   document.getElementById('jpCount').textContent=list.length+' posts';
-  document.getElementById('jpRows').innerHTML=list.map(({j,c})=>`<tr class="clk" onclick="openJob(${c._i},${j.idx})"><td class="co">${j.title}</td><td>${c.name}</td><td>${catBadge(catMap[j.category])}</td><td class="muted">${j.posted||'—'}</td><td>${j.days>900?'no date':j.days+'d'} ${j.fresh?'<span class="badge b-fresh">active</span>':'<span class="badge b-exp">expired</span>'}</td><td><button class="btn sm" title="Delete job post" onclick="event.stopPropagation();delJob('${(j.job_key||'').replace(/'/g,"\\'")}',${JSON.stringify(j.title).replace(/"/g,'&quot;')})" style="border:1px solid #e5b4b4;color:#b8402f">🗑</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted" style="padding:24px;text-align:center">No posts in this bucket.</td></tr>';
+  document.getElementById('jpRows').innerHTML=list.slice(0,2000).map(({j,c})=>`<tr class="clk" onclick="openJob(${c._i},${j.idx})"><td class="co tr" title="${(j.title||'').replace(/"/g,'&quot;')}">${j.title}</td><td class="trs" title="${(c.name||'').replace(/"/g,'&quot;')}">${c.name}</td><td>${catBadge(catMap[j.category])}</td><td style="text-align:center">${c.people.length?c.people.length+' 👤':'<span class="muted">0</span>'}</td><td class="muted">${j.posted||'—'}</td><td class="muted">${j.added||'—'}</td><td>${j.days>900?'no date':j.days+'d'} ${j.fresh?'<span class="badge b-fresh">active</span>':'<span class="badge b-exp">expired</span>'}</td><td><button class="btn sm" title="Delete job post" onclick="event.stopPropagation();delJob('${(j.job_key||'').replace(/'/g,"\\'")}',${JSON.stringify(j.title).replace(/"/g,'&quot;')})" style="border:1px solid #e5b4b4;color:#b8402f">🗑</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted" style="padding:24px;text-align:center">No posts match these filters.</td></tr>';
+}
+function exportJobPosts(){
+  var list=jpFiltered().list;
+  var H=['Job post title','Job post URL','Company','Company website','Category','Posted date','Added date','Age (days)','Status','Contacts at company'];
+  var rows=[H];list.forEach(({j,c})=>rows.push([cleanTitle(j.title),j.url||'',c.name,c.website||'',j.cat_label||'',j.posted||'',j.added||'',j.days>900?'':j.days,j.fresh?'active':'expired',c.people.length]));
+  dl(rows,'job_posts.csv');
 }
 document.querySelectorAll('[data-nav]').forEach(el=>el.addEventListener('click',()=>{document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));el.classList.add('active');go(el.dataset.nav);document.getElementById('ptitle').textContent={board:"Today's Board",allco:'Companies',contacts:'Contacts',jobposts:'Job Posts',upload:'Import / Enrich',analytics:'Analytics'}[el.dataset.nav];}));
 // log + analytics
@@ -373,11 +412,23 @@ function renderMeta(){
 document.getElementById('logRows').innerHTML=DB.log.length?DB.log.map(r=>`<tr><td>${r.date}</td><td>${r.step}</td><td class="co" style="font-weight:400">${r.file}</td><td><span class="badge b-other">${r.tool}</span></td><td>${r.rows}</td><td class="muted">${r.result}</td></tr>`).join(''):'<tr><td colspan="6" class="muted" style="padding:20px;text-align:center">No files imported yet.</td></tr>';
 const A=DB.analytics, CV=DB.coverage||{companies:0,withPpl:0,noPpl:0,over10:0,avg:0};
 const pPct=A.total?Math.round(A.withPhone/A.total*100):0, ePct=A.total?Math.round(A.withEmail/A.total*100):0;
-document.getElementById('aStats').innerHTML=[['Companies',CV.companies,"showCo('')"],['Companies with contacts',CV.withPpl,"showCo('has')"],['Companies with no one found',CV.noPpl,"showCo('none')"],['Companies with 10+ contacts',CV.over10],['Avg contacts / company',CV.avg.toFixed(1)],['Contacts total',A.total],['Have a phone',A.withPhone+(A.total?' ('+pPct+'%)':'')],['Have an email',A.withEmail+(A.total?' ('+ePct+'%)':'')]].map(([l,n,oc])=>`<div class="stat"${oc?` onclick="${oc}" style="cursor:pointer"`:''}><div class="n">${n}</div><div class="l">${l}${oc?' <span style="color:var(--accent);font-size:11px">→</span>':''}</div></div>`).join('');
+var allJobsN=0;companies.forEach(c=>allJobsN+=c.jobs.length);
+document.getElementById('aStats').innerHTML=[['Companies',CV.companies,"showCo('')"],['Job posts',allJobsN],['Avg job posts / company',CV.companies?(allJobsN/CV.companies).toFixed(1):'0'],['Companies with contacts',CV.withPpl,"showCo('has')"],['Companies with no one found',CV.noPpl,"showCo('none')"],['Companies with 10+ contacts',CV.over10],['Avg contacts / company',CV.avg.toFixed(1)],['Contacts total',A.total],['Have a phone',A.withPhone+(A.total?' ('+pPct+'%)':'')],['Have an email',A.withEmail+(A.total?' ('+ePct+'%)':'')]].map(([l,n,oc])=>`<div class="stat"${oc?` onclick="${oc}" style="cursor:pointer"`:''}><div class="n">${n}</div><div class="l">${l}${oc?' <span style="color:var(--accent);font-size:11px">→</span>':''}</div></div>`).join('');
 const tf=A.toolFound||{}, names=Object.keys(tf).sort((a,b)=>tf[b]-tf[a]), maxF=Math.max(1,...names.map(n=>tf[n]));
 document.getElementById('toolBars').innerHTML=names.length?names.map(n=>`<div class="bar-row"><div class="bar-lab">${n}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(tf[n]/maxF*100)}%">${tf[n]}</div></div></div>`).join(''):`<p class="muted">No phone numbers found yet — this fills in after you upload enrichment files.</p>`;
 document.getElementById('hitBars').innerHTML=[['Missing a phone',A.missPhone],['Missing an email',A.missEmail]].map(([l,n])=>{const pm=A.total?Math.round(n/A.total*100):0;return `<div class="bar-row"><div class="bar-lab">${l}</div><div class="bar-track"><div class="bar-fill" style="width:${pm}%">${n}</div></div></div>`}).join('')+`<p class="muted">Use “Download contacts still missing phone / email” in Import / Enrich to chase these with another tool.</p>`;
+// ---- Job posts by day (by the date you ADDED them) ----
+var byAdded={};companies.forEach(c=>c.jobs.forEach(j=>{if(j.added)byAdded[j.added]=(byAdded[j.added]||0)+1;}));
+var today=new Date().toISOString().slice(0,10);var yd=new Date(Date.now()-86400000).toISOString().slice(0,10);var ym=today.slice(0,7);
+var monthN=Object.keys(byAdded).filter(d=>d.slice(0,7)===ym).reduce((a,d)=>a+byAdded[d],0);
+document.getElementById('jpDayTiles').innerHTML=[['Today',byAdded[today]||0],['Yesterday',byAdded[yd]||0],['This month',monthN],['All time',Object.values(byAdded).reduce((a,b)=>a+b,0)]].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+var days=Object.keys(byAdded).sort().reverse().slice(0,21);var mx=Math.max(1,...days.map(d=>byAdded[d]));
+document.getElementById('jpDayBars').innerHTML=days.length?days.map(d=>`<div class="bar-row"><div class="bar-lab">${d}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(byAdded[d]/mx*100)}%">${byAdded[d]}</div></div></div>`).join(''):'<p class="muted">No job posts yet.</p>';
+// ---- Companies hiring again ----
+var again=companies.filter(c=>c.hiringAgain).sort((a,b)=>b.fresh_count-a.fresh_count);
+document.getElementById('hiringAgain').innerHTML=again.length?('<div class="muted" style="margin-bottom:8px">'+again.length+' companies you already have that just posted new roles:</div>'+again.slice(0,12).map(c=>`<div style="display:flex;justify-content:space-between;padding:5px 2px;border-bottom:1px solid var(--line);cursor:pointer" onclick="openCo(${c._i})"><span>${c.name} <span class="muted" style="font-size:12px">· ${c.people.length} contacts</span></span><span class="badge b-fresh">${c.fresh_count} fresh</span></div>`).join('')):'<p class="muted">None yet — this shows companies that were hiring before and just posted fresh roles (great warm leads, since you may already have their contacts).</p>';
 }
+function showHiringAgain(){go('allco');var s=document.getElementById('coFilter');if(s)s.value='';document.getElementById('qco').value='';renderCompanies();var rows=companies.filter(c=>c.hiringAgain);document.getElementById('allcoCount').textContent=rows.length+' companies hiring again';document.getElementById('allcoRows').innerHTML=rows.sort((a,b)=>b.fresh_count-a.fresh_count).map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):''}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td><span class="badge b-fresh">${c.fresh_count}</span></td><td class="muted">${c.captured}</td><td></td><td></td></tr>`).join('');}
 function dl(rows,name){const csv=rows.map(r=>r.map(x=>`"${String(x||'').replace(/"/g,'""')}"`).join(',')).join('\n');const b=new Blob([csv],{type:'text/csv'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;a.click();URL.revokeObjectURL(u);}
 function exportJob(){dl([['Company','Job Post','Name','Title','Rank','Email','Phone','Phone status','LinkedIn'],...(window._jobexport||[])],'people_for_post.csv')}
 function cleanTitle(s){return (s||'').replace(/&amp;/g,'&').replace(/&#0?39;|&rsquo;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();}
@@ -463,10 +514,10 @@ async function load(){
     cos.forEach(c=>{byco[c.co_key]={co_key:c.co_key,name:c.name,website:c.website||'',size:c.size||'—',industry:c.industry||'',captured:c.captured_date||'',sources:(c.sources||'').split(',').filter(Boolean),jobs:[],people:[],_pk:{}};});
     cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({ckey:ct.contact_key,name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null,exported:!!ct.exported_at,imported:ct.captured_date||''});co._pk[ct.contact_key]=idx;});
     const jbk={};
-    jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,job_key:j.job_key,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
+    jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,job_key:j.job_key,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',added:(j.created_at||'').slice(0,10),people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
     links.forEach(l=>{const jb=jbk[l.job_key];if(!jb)return;const pidx=jb.co._pk[l.contact_key];if(pidx!==undefined)jb.job.people.push(pidx);});
     const comps=Object.values(byco);
-    comps.forEach(c=>{c.jobs.sort((a,b)=>(a.fresh===b.fresh)?a.days-b.days:(a.fresh?-1:1));c.jobs.forEach((j,i)=>j.idx=i);c.fresh_count=c.jobs.filter(j=>j.fresh).length;c.total=c.jobs.length;});
+    comps.forEach(c=>{c.jobs.sort((a,b)=>(a.fresh===b.fresh)?a.days-b.days:(a.fresh?-1:1));c.jobs.forEach((j,i)=>j.idx=i);c.fresh_count=c.jobs.filter(j=>j.fresh).length;c.total=c.jobs.length;var hasFresh=c.jobs.some(j=>j.days<=7),hasOld=c.jobs.some(j=>j.days>15&&j.days<900);c.hiringAgain=hasFresh&&hasOld;});
     comps.sort((a,b)=>(b.fresh_count-a.fresh_count)||(b.total-a.total)||a.name.localeCompare(b.name));
     companies=comps.map((c,i)=>({...c,_i:i}));
     let total=0,withPhone=0,withEmail=0;var toolFound={};
@@ -480,7 +531,7 @@ async function load(){
     DB.coverage={companies:companies.length,withPpl:withPpl,noPpl:noPpl,over10:over10,avg:avgPer};
     DB.log=log.map(r=>({date:r.log_date||'',step:r.step||'',file:r.file_name||'',tool:r.tool||'',rows:r.rows||0,result:r.result||''}));
     DB.stats={total_roles:companies.reduce((a,c)=>a+c.total,0),dropped:'—'};
-    populateDay();populateFilters();renderList();renderMeta();
+    populateDay();populateFilters();populateJpFilters();renderList();renderMeta();
   }catch(e){
     document.getElementById('rows').innerHTML='<tr><td colspan="6" style="padding:30px;text-align:center;color:var(--red)">Could not reach the database ('+e.message+'). Make sure the project is live and the schema was run.</td></tr>';
   }
