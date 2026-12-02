@@ -930,7 +930,7 @@ async function runWaterfall(){
       if(rows.length)await sbWrite('contacts',rows,'contact_key');
       if(j.error){err=j.error;break;}
     }
-  }catch(e){err=e.message;if(/waterfall_|phone_grade|phone_activity|phone_line_type/.test(err))err+=' — run supabase/waterfall_columns.sql in the Supabase SQL Editor once.';}
+  }catch(e){err=e.message;if(/failed to fetch|load failed|networkerror/i.test(err))err='could not reach the "phone-waterfall" function in Supabase — check it is deployed under exactly that name.';if(/waterfall_|phone_grade|phone_activity|phone_line_type/.test(err))err+=' — run supabase/waterfall_columns.sql in the Supabase SQL Editor once.';}
   var srcTxt=Object.keys(bySrc).map(function(k){return k+' '+bySrc[k];}).join(', ')||'none';
   try{if(done)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done,result:found+' real phones ('+srcTxt+'), '+rejected+' rejected by Trestle'+(emails?', '+emails+' emails':'')}],'id');}catch(e){}
   btn.disabled=false;stop.style.display='none';
