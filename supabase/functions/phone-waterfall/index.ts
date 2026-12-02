@@ -12,7 +12,7 @@ const OK_GRADES = ["A", "B", "C"]; // Trestle: A = real & contactable, F = bad l
 const MIN_ACTIVITY = 31; // Trestle: 30 or below = likely disconnected / nobody answers
 
 const MAX_BATCH = 25;
-const CONCURRENCY = 4;
+const CONCURRENCY = 2; // keep low so Trestle's per-second limit isn't hit
 
 type Contact = {
   contact_key: string;
@@ -23,6 +23,8 @@ type Contact = {
   website?: string;
   linkedin_url?: string;
   email?: string;
+  pending_phone?: string; // found earlier but Trestle couldn't check it then
+  pending_source?: string;
 };
 
 type Found = { phone: string; email?: string };
@@ -152,9 +154,13 @@ async function trestle(c: Contact, phone: string): Promise<Check> {
   if (c.company) p.set("business.name", c.company);
   const r = await call("https://api.trestleiq.com/2.0/real_contact?" + p.toString(), {
     headers: { "x-api-key": env("TRESTLE_API_KEY") },
-  });
+  }, 6); // more patient retries: Trestle limits calls per second
   if (r.status === 401 || r.status === 403) throw new Error("Trestle " + r.status + ": check key");
-  if (r.status === 429) throw new Error("Trestle quota / rate limit reached");
+  if (r.status === 429) {
+    const t = await r.text().catch(() => "");
+    if (/QUOTA/i.test(t)) throw new Error("Trestle quota used up — your Trestle plan has no checks left. Top up or upgrade in Trestle, then run again.");
+    throw new Error("Trestle is limiting how fast we can check numbers — wait a minute and run again.");
+  }
   if (!r.ok) return { real: false, grade: null, activity: null, line_type: null, valid: null, reason: "Trestle error " + r.status };
   const j = await r.json().catch(() => ({}));
   const ph = j?.phone || {};
@@ -172,12 +178,29 @@ async function trestle(c: Contact, phone: string): Promise<Check> {
 async function runOne(c: Contact) {
   const tried: { provider: string; result: string }[] = [];
   let email: string | undefined;
-  for (const [name, fn, key] of PROVIDERS) {
+  // If Trestle failed last time, re-check that already-paid-for number first and resume after its provider.
+  let start = 0;
+  if (c.pending_phone && c.pending_source) {
+    const idx = PROVIDERS.findIndex(([n]) => n === c.pending_source);
+    let chk: Check;
+    try { chk = await trestle(c, c.pending_phone); }
+    catch (e) { return { contact_key: c.contact_key, pending_phone: c.pending_phone, pending_source: c.pending_source, tried, fatal: (e as Error).message }; }
+    tried.push({ provider: c.pending_source, result: c.pending_phone + " → " + chk.reason + " (re-checked)" });
+    if (chk.real) return { contact_key: c.contact_key, phone: c.pending_phone, phone_source: c.pending_source, check: chk, tried };
+    start = idx + 1;
+  }
+  for (const [name, fn, key] of PROVIDERS.slice(start)) {
     if (!env(key)) { tried.push({ provider: name, result: "skipped (no API key set)" }); continue; }
     const f = await fn(c); // throws on bad key / no credits -> whole run stops
     if (!f) { tried.push({ provider: name, result: "no number" }); continue; }
     if (f.email && !c.email && !email) email = f.email;
-    const chk = await trestle(c, f.phone);
+    let chk: Check;
+    try { chk = await trestle(c, f.phone); }
+    catch (e) {
+      // Keep the number we just paid for; it gets checked on the next run.
+      tried.push({ provider: name, result: f.phone + " → not checked yet (Trestle unavailable)" });
+      return { contact_key: c.contact_key, pending_phone: f.phone, pending_source: name, email, tried, fatal: (e as Error).message };
+    }
     tried.push({ provider: name, result: f.phone + " → " + chk.reason });
     if (chk.real) {
       return { contact_key: c.contact_key, phone: f.phone, phone_source: name, check: chk, email, tried };
@@ -210,8 +233,11 @@ Deno.serve(async (req) => {
   async function worker() {
     while (!fatal && next < list.length) {
       const i = next++;
-      try { results[i] = await runOne(list[i]); }
-      catch (e) { fatal = (e as Error).message; }
+      try {
+        const r = await runOne(list[i]);
+        results[i] = r;
+        if ("fatal" in r && r.fatal) fatal = r.fatal;
+      } catch (e) { fatal = (e as Error).message; }
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));

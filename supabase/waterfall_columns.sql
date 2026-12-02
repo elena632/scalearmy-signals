@@ -6,3 +6,6 @@ alter table contacts add column if not exists waterfall_note  text;
 alter table contacts add column if not exists phone_grade     text;
 alter table contacts add column if not exists phone_activity  integer;
 alter table contacts add column if not exists phone_line_type text;
+-- Added later: numbers a provider found while Trestle was unavailable (re-checked on the next run, not paid for twice)
+alter table contacts add column if not exists phone_pending        text;
+alter table contacts add column if not exists phone_pending_source text;
