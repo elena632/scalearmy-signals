@@ -143,7 +143,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
       <button class="btn primary" onclick="uploadEnrichment()" id="enrBtn">Load to database</button>
     </div>
     <div class="muted" style="margin-top:10px;font-size:12px">Run the tools in any order you like — the first one to find a number for a person wins. After each upload you'll get a file of everyone still missing a phone or email.</div>
-    <div style="margin-top:10px"><button class="btn" onclick="downloadMisses()" style="border:1px solid var(--line)">⬇ Download contacts still missing phone / email</button></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="downloadMissingPhone()" style="border:1px solid var(--line)">📞 Missing a phone number</button><button class="btn" onclick="downloadMissingEmail()" style="border:1px solid var(--line)">✉️ Missing an email</button></div>
     <div id="enrStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
   <div class="card"><div class="card-h"><h2>🗂 Import log</h2><span class="muted">every file you've uploaded, by day, step &amp; tool</span></div>
@@ -185,8 +185,8 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
 
 <section id="contacts" class="screen">
   <div class="card"><div class="card-h"><h2>All contacts</h2><span class="muted" id="ctCount"></span>
-    <button class="btn primary sm" style="margin-left:auto" onclick="exportNew()">⬇ Export new to CRM</button>
-    <button class="btn sm" onclick="exportAllOutreach()" style="border:1px solid var(--line)">Export all</button></div>
+    <button class="btn primary sm" style="margin-left:auto" onclick="exportView()" id="btnExportView">⬇ Export this view</button>
+    <button class="btn sm" onclick="exportNew()" style="border:1px solid var(--line)" id="btnExportNew">⬇ Export new to CRM</button></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 2px 12px">
       <input class="search" id="qct" placeholder="🔍 Search…" oninput="renderContacts()" style="max-width:200px">
       <select id="ctfilter" onchange="renderContacts()"><option value="">Any number status</option><option value="has">Has a number</option><option value="miss">Missing number</option></select>
@@ -309,7 +309,7 @@ function renderCompanies(){
   document.getElementById('allcoRows').innerHTML=list.map(c=>`<tr class="clk" onclick="openCo(${c._i})"><td class="co">${c.name}<small>${c.website?c.website.replace(/^https?:\/\//,''):(c.industry||'')}</small></td><td>${c.size}</td><td>${catMix(c)}</td><td>${c.people.length} 👤</td><td>${c.fresh_count?`<span class="badge b-fresh">${c.fresh_count}</span>`:'<span class="muted">—</span>'}</td><td class="muted">${c.captured}</td><td><span class="btn ghost sm">Open →</span></td><td><button class="btn sm" title="Delete company" onclick="event.stopPropagation();delCompany('${(c.co_key||'').replace(/'/g,"\\'")}',this.closest('tr').querySelector('.co').firstChild.textContent)" style="border:1px solid #e5b4b4;color:#b8402f">🗑</button></td></tr>`).join('');
 }
 // one entry per PERSON (not per job link), carrying ALL their linked job posts
-function allContacts(){const out=[];companies.forEach(c=>{const jbp={};c.jobs.forEach(j=>j.people.forEach(pi=>{(jbp[pi]=jbp[pi]||[]).push(j);}));c.people.forEach((p,pi)=>{const jobs=(jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days);out.push({p,c,jobs});});});return out;}
+function allContacts(){const out=[];companies.forEach(c=>{const jbp={};c.jobs.forEach(j=>j.people.forEach(pi=>{(jbp[pi]=jbp[pi]||[]).push(j);}));const cjobs=c.jobs.slice().sort((a,b)=>a.days-b.days);c.people.forEach((p,pi)=>{const jobs=(jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days);const pool=jobs.length?jobs:cjobs;out.push({p,c,jobs,pool});});});return out;}
 function splitName(name){var n=(name||'').replace(/\([^)]*\)/g,' ').replace(/["'][^"']*["']/g,' ').split(',')[0].replace(/\s+/g,' ').trim();var t=n.split(' ').filter(Boolean);while(t.length>2&&NAMESUFFIX[t[t.length-1].toLowerCase().replace(/\./g,'')])t.pop();if(!t.length)return {first:'',last:''};if(t.length===1)return {first:t[0],last:''};return {first:t[0],last:t.slice(1).join(' ')};}
 const postedSel=new Set(),importSel=new Set();
 function mddSet(w){return w==='posted'?postedSel:importSel;}
@@ -322,7 +322,7 @@ function populateFilters(){
 function toggleMdd(w){var p=document.getElementById(w+'Panel'),open=p.style.display!=='none';['posted','import'].forEach(function(x){var e=document.getElementById(x+'Panel');if(e)e.style.display='none';});if(!open)p.style.display='block';}
 function toggleMddVal(w,val,on){var s=mddSet(w);if(on)s.add(val);else s.delete(val);updateMddBtn(w);renderContacts();}
 function clearMdd(w){mddSet(w).clear();populateFilters();renderContacts();}
-function pickJob(x){if(postedSel.size){var m=x.jobs.filter(j=>postedSel.has(j.posted));if(m.length)return m.sort((a,b)=>a.days-b.days)[0];return null;}return x.jobs[0]||null;}
+function pickJob(x){var pool=x.pool||x.jobs;if(postedSel.size){var m=pool.filter(j=>postedSel.has(j.posted));if(m.length)return m.sort((a,b)=>a.days-b.days)[0];return null;}return pool[0]||null;}
 function filteredContacts(){
   const q=(document.getElementById('qct').value||'').toLowerCase(),fl=document.getElementById('ctfilter').value,ex=(document.getElementById('ctExp')||{}).value||'',src=(document.getElementById('ctSource')||{}).value||'';
   let list=allContacts();
@@ -330,7 +330,7 @@ function filteredContacts(){
   if(fl==='has')list=list.filter(x=>x.p.phone);if(fl==='miss')list=list.filter(x=>!x.p.phone);
   if(src)list=list.filter(x=>x.p.tool===src);
   if(ex==='new')list=list.filter(x=>!x.p.exported);if(ex==='done')list=list.filter(x=>x.p.exported);
-  if(postedSel.size)list=list.filter(x=>x.jobs.some(j=>postedSel.has(j.posted)));
+  if(postedSel.size)list=list.filter(x=>x.pool.some(j=>postedSel.has(j.posted)));
   if(importSel.size)list=list.filter(x=>importSel.has(x.p.imported));
   list.sort((a,b)=>a.p.rank-b.p.rank);
   return {list};
@@ -339,6 +339,8 @@ function renderContacts(){
   const {list}=filteredContacts();
   var nNew=list.filter(x=>!x.p.exported).length;
   document.getElementById('ctCount').textContent=list.length+' contacts'+(nNew?' · '+nNew+' new':'');
+  var bv=document.getElementById('btnExportView');if(bv)bv.textContent='⬇ Export this view ('+list.length+')';
+  var bn=document.getElementById('btnExportNew');if(bn)bn.textContent='⬇ Export new to CRM ('+nNew+')';
   const web=u=>u?(u.startsWith('http')?u:'https://'+u):'';
   document.getElementById('ctRows').innerHTML=list.slice(0,1500).map(x=>{const j=pickJob(x),nm=splitName(x.p.name);return `<tr class="clk" onclick="openCo(${x.c._i})">
     <td class="co" style="font-weight:600">${nm.first||x.p.name}${x.p.exported?' <span class="badge b-other" style="font-size:9px" title="Already sent to CRM">sent</span>':''}</td>
@@ -355,11 +357,11 @@ function renderContacts(){
 }
 const OUTHEAD=['Person first name','Person last name','Person title','Rank','Person email','Person phone','Company','Company website','Job post title','Job post URL','Job posted date','Import date','Data source'];
 function outreachRows(list){const rows=[OUTHEAD];list.forEach(x=>{const j=pickJob(x),nm=splitName(x.p.name);rows.push([nm.first,nm.last,x.p.title,x.p.rank,x.p.email||'',x.p.phone||'',x.c.name,x.c.website||'',j?cleanTitle(j.title):'',j&&j.url?j.url:'',j?(j.posted||''):'',x.p.imported||'',x.p.tool||'']);});return rows;}
-function exportAllOutreach(){const {list}=filteredContacts();dl(outreachRows(list),'outreach_all_'+new Date().toISOString().slice(0,10)+'.csv');}
+function exportView(){const {list}=filteredContacts();if(!list.length){alert('Nothing to export — no contacts match the current filters.');return;}dl(outreachRows(list),'contacts_view_'+new Date().toISOString().slice(0,10)+'.csv');}
 async function exportNew(){
   const {list}=filteredContacts();
   const fresh=list.filter(x=>!x.p.exported);
-  if(!fresh.length){alert('No new contacts to export — everything matching these filters has already been sent to your CRM.\n\n(Use “Export all” if you want to re-export, or the “Already sent” filter to see what was sent.)');return;}
+  if(!fresh.length){alert('No new contacts to export — everything matching these filters has already been sent to your CRM.\n\n(Use “Export this view” if you want the whole filtered list including already-sent ones.)');return;}
   dl(outreachRows(fresh),'outreach_new_'+new Date().toISOString().slice(0,10)+'.csv');
   // mark these as sent so they won't come up next time
   var now=new Date().toISOString();
@@ -438,7 +440,8 @@ function downloadClay(){if(!companies.length){alert('Load your scraper files fir
 const EHEAD=['Captured day','Company','Website','Size','Job posts','Name','Title','Rank','Email','Phone','Phone status','LinkedIn','Found via'];
 function perCompanyRows(c){
   const jbp={};c.jobs.forEach(j=>j.people.forEach(pi=>{(jbp[pi]=jbp[pi]||[]).push(j);}));
-  return c.people.map((p,pi)=>({p,j:((jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days)[0]||null)}))
+  const cjobs=c.jobs.slice().sort((a,b)=>a.days-b.days);
+  return c.people.map((p,pi)=>({p,j:((jbp[pi]||[]).slice().sort((a,b)=>a.days-b.days)[0]||cjobs[0]||null)}))
     .sort((a,b)=>a.p.rank-b.p.rank)
     .map(({p,j})=>{const nm=splitName(p.name);return [nm.first,nm.last,p.title,p.rank,p.email||'',p.phone||'',c.name,c.website||'',j?cleanTitle(j.title):'',j&&j.url?j.url:'',j?(j.posted||''):'',p.imported||'',p.tool||''];});
 }
@@ -731,12 +734,28 @@ function pick(row,cands,avoid){
   return '';
 }
 function normLi(u){return (u||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('?')[0].replace(/\/+$/,'');}
+function looksLikeName(s){
+  if(!s)return false;s=String(s).trim();
+  if(s.length<2||s.length>60)return false;
+  if(/^https?:|@|^\+?\d/.test(s))return false;                 // urls, emails, phone-like
+  if(!/[a-zA-Z]/.test(s))return false;                          // must contain a letter
+  if(/\b(instant export|add row|send table|send data|view|edit|export|enrich|find|search|mapping|webhook|column|n\/?a|none|null|unknown|true|false|undefined|row|lookup|verified|completed)\b/i.test(s)&&s.split(' ').length<=3)return false;
+  return true;
+}
+function pickLi(row){
+  var v=pick(row,['person linkedin url','person linkedin','linkedin url','linkedin profile url','linkedin profile','linkedin'],['company','zoominfo','apollo']);
+  if(v&&/linkedin\.com|linkedin\./i.test(v))return v;
+  for(var k in row){var val=row[k];if(typeof val==='string'&&/linkedin\.com\/(in|pub|company)\//i.test(val))return val.trim();} // last resort: any real LinkedIn url in the row
+  return '';
+}
 function personName(row){
-  var full=pick(row,['full name','contact name','person name','lead name','prospect name','name'],['company','first name','last name','user','file','domain','event']);
-  if(full)return full;
+  var full=pick(row,['full name','contact name','person name','lead name','prospect name','name'],['company','first name','last name','user','file','domain','event','export','action','mapping','webhook','row','send']);
+  if(looksLikeName(full))return full;
   var f=pick(row,['first name','given name','firstname','first'],['company','last']);
   var l=pick(row,['last name','surname','family name','lastname','last'],['company','first']);
-  return (f+' '+l).trim();
+  var fl=(f+' '+l).trim();
+  if(looksLikeName(fl))return fl;
+  return '';
 }
 /* ---- person identity (so the same person never becomes two contacts) ---- */
 var NAMESUFFIX={phd:1,md:1,mba:1,ms:1,msc:1,msm:1,pmp:1,cissp:1,cpa:1,cfa:1,jr:1,sr:1,ii:1,iii:1,iv:1,esq:1,be:1,ba:1,ma:1,bsc:1,do:1,rn:1,pe:1,pmd:1,mph:1};
@@ -772,7 +791,7 @@ async function uploadPeople(){
       if(!cokey){nocompany++;return;}
       if(!coset[cokey]){unmatched++;return;}
       var title=pick(r,['job title','current title','title','position','role','headline'],['company','email','url','link']);
-      var li=pick(r,['person linkedin url','person linkedin','linkedin url','linkedin profile','profile url','linkedin'],['company']);
+      var li=pickLi(r);
       var email=pick(r,['work email','business email','email address','email'],['company','status','valid','verif','domain','personal']);
       var L=li?normLi(li):'',em=email?email.toLowerCase():'',fi=fiKeyOf(cokey,name);
       // resolve to an existing/known person, or make a new one
@@ -805,17 +824,19 @@ async function uploadPeople(){
 /* ================= STEP 3: enrichment + Trestle ================= */
 function truthyValid(v){var s=(v||'').toString().toLowerCase().trim();if(!s)return null;var num=parseFloat(s);if(!isNaN(num)&&/^-?\d*\.?\d+%?$/.test(s)){if(num===1)return true;if(num===0)return false;return num>1?num>=50:num>=0.5;}if(/^(true|valid|yes|y|connected|active|reachable|real|pass|passed|good|high)\b/.test(s))return true;if(/^(false|invalid|no|n|disconnected|inactive|unreachable|fail|failed|bad|low)\b/.test(s))return false;return null;}
 var PHONE_CAP=5; // once a company already has this many contacts WITH a phone, stop listing its other people as "needing a phone"
-function missesRows(){
-  var rows=[['Company','Company Website','First name','Last name','Title','Rank','LinkedIn','Email','Phone','Missing']];
+// need = 'phone' or 'email' — one file per thing you still need to find
+function missesRowsFor(need){
+  var rows=[['Company','Company Website','First name','Last name','Title','Rank','LinkedIn','Email','Phone']];
   companies.forEach(function(c){
-    var phoned=c.people.filter(function(p){return p.phone;}).length;
-    if(phoned>=PHONE_CAP)return; // enough reachable contacts here already — don't chase more
-    c.people.forEach(function(p){var noP=!p.phone,noE=!p.email;if(noP||noE){var nm=splitName(p.name);rows.push([c.name,c.website||'',nm.first,nm.last,p.title,p.rank,p.li||'',p.email||'',p.phone||'',(noP&&noE)?'phone + email':(noP?'phone':'email')]);}});
+    var have=c.people.filter(function(p){return need==='phone'?p.phone:p.email;}).length;
+    if(have>=PHONE_CAP)return; // already have enough at this company — don't chase more
+    c.people.forEach(function(p){var missing=need==='phone'?!p.phone:!p.email;if(missing){var nm=splitName(p.name);rows.push([c.name,c.website||'',nm.first,nm.last,p.title,p.rank,p.li||'',p.email||'',p.phone||'']);}});
   });
   return rows;
 }
-function dlMisses(){var r=missesRows();if(r.length<=1)return 0;dl(r,'contacts_missing_info_'+new Date().toISOString().slice(0,10)+'.csv');return r.length-1;}
-function downloadMisses(){var n=dlMisses();if(!n)alert('Everyone already has both a phone and an email — no strays to chase.');}
+function dlMissesFor(need){var r=missesRowsFor(need);if(r.length<=1)return 0;dl(r,'contacts_missing_'+need+'_'+new Date().toISOString().slice(0,10)+'.csv');return r.length-1;}
+function downloadMissingPhone(){var n=dlMissesFor('phone');if(!n)alert('No contacts are missing a phone number (within the 5-per-company cap). 📞');}
+function downloadMissingEmail(){var n=dlMissesFor('email');if(!n)alert('No contacts are missing an email. ✉️');}
 async function uploadEnrichment(){
   var inp=document.getElementById('enrFile'),st=document.getElementById('enrStatus'),btn=document.getElementById('enrBtn'),sel=document.getElementById('enrTool');
   if(!inp.files.length){st.innerHTML='<span style="color:var(--red)">Pick a file first.</span>';return;}
@@ -830,7 +851,7 @@ async function uploadEnrichment(){
     cons.forEach(function(c){if(c.linkedin_url)byLi[normLi(c.linkedin_url)]=c;if(c.email)byEmail[c.email.toLowerCase()]=c;byName[normTitle(c.name||'')+'|'+(c.company_key||'')]=c;if(c.name)byFi[fiKeyOf(c.company_key||'',c.name)]=c;});
     var updates={},matched=0,filledPhone=0,filledEmail=0;
     p.rows.forEach(function(r){
-      var li=pick(r,['person linkedin url','linkedin url','linkedin profile','linkedin'],['company']);
+      var li=pickLi(r);
       var email=pick(r,['work email','business email','email address','email'],['company','status','valid','verif']);
       var name=personName(r);
       var company=pick(r,['company name','account name','company'],['linkedin','email','domain','url']);
@@ -849,8 +870,8 @@ async function uploadEnrichment(){
     await sbWrite('contacts',rows,'contact_key');
     await sbWrite('import_log',[{log_date:today,step:'Enrich · '+tool,file_name:inp.files[0].name,tool:tool,rows:p.rows.length,result:filledPhone+' phones, '+filledEmail+' emails'}],'id');
     inp.value='';await load();
-    var misses=dlMisses();
-    st.innerHTML='<span style="color:var(--green)">✓ '+tool+': matched '+matched+' contacts, filled '+filledPhone+' new phone number'+(filledPhone===1?'':'s')+' and '+filledEmail+' new email'+(filledEmail===1?'':'s')+'.'+(misses?'<br>⬇ Downloaded '+misses+' contact'+(misses===1?'':'s')+' still missing a phone or email — run them through your next tool.':' Everyone now has a phone and email! 🎉')+'</span>';
+    var missP=dlMissesFor('phone');
+    st.innerHTML='<span style="color:var(--green)">✓ '+tool+': matched '+matched+' contacts, filled '+filledPhone+' new phone number'+(filledPhone===1?'':'s')+' and '+filledEmail+' new email'+(filledEmail===1?'':'s')+'.'+(missP?'<br>⬇ Downloaded '+missP+' contact'+(missP===1?'':'s')+' still missing a <b>phone</b> — run them through your next phone tool. (For emails, use the “Missing an email” button.)':' Everyone now has a phone! 🎉')+'</span>';
   }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
   btn.disabled=false;
 }
