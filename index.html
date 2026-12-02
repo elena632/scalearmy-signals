@@ -130,7 +130,16 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
     </div>
     <div id="pplStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
-  <div class="card"><div class="card-h"><h2>📞 Step 3 · Upload enrichment</h2></div><div class="card-b">
+  <div class="card"><div class="card-h"><h2>⚡ Step 3 · Automatic phone waterfall</h2></div><div class="card-b">
+    <div class="muted" style="margin-bottom:10px">One click: everyone still missing a phone goes through <b>LeadMagic</b> first. Anyone not found — or whose number <b>Trestle</b> says isn't a real, reachable contact — goes to <b>Prospeo</b>, then <b>People Data Labs</b>. Only Trestle-approved numbers are saved. Best-ranked people go first, and companies that already have 5 phones are skipped.</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button class="btn primary" onclick="runWaterfall()" id="wfBtn">⚡ Run phone waterfall</button>
+      <button class="btn" onclick="stopWaterfall()" id="wfStop" style="border:1px solid var(--line);display:none">Stop</button>
+      <label class="muted" style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="wfRetry"> Also retry people already run before</label>
+    </div>
+    <div id="wfStatus" style="margin-top:12px;font-size:13px"></div>
+  </div></div>
+  <div class="card"><div class="card-h"><h2>📞 Step 3b · Upload enrichment file (manual)</h2></div><div class="card-b">
     <div class="muted" style="margin-bottom:10px">Pick which tool this file came from, then upload it. Each tool fills in phone &amp; email — the first tool to find a number wins, so you never pay twice for the same person.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <select id="enrTool" style="font-size:13px;padding:7px 9px;border:1px solid var(--line);border-radius:7px">
@@ -515,7 +524,7 @@ async function load(){
     const [cos,jobs,cons,links,log]=await Promise.all([sbGet('companies?select=*&limit=10000'),sbGet('job_postings?select=*&limit=20000'),sbGet('contacts?select=*&limit=20000'),sbGet('job_contacts?select=*&limit=50000'),sbGet('import_log?select=*&order=created_at.desc&limit=200')]);
     const byco={};
     cos.forEach(c=>{byco[c.co_key]={co_key:c.co_key,name:c.name,website:c.website||'',size:c.size||'—',industry:c.industry||'',captured:c.captured_date||'',sources:(c.sources||'').split(',').filter(Boolean),jobs:[],people:[],_pk:{}};});
-    cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({ckey:ct.contact_key,name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null,exported:!!ct.exported_at,imported:ct.captured_date||''});co._pk[ct.contact_key]=idx;});
+    cons.forEach(ct=>{const co=byco[ct.company_key];if(!co)return;const idx=co.people.length;co.people.push({ckey:ct.contact_key,name:ct.name||'',title:ct.title||'',rank:ct.rank||7,email:ct.email||'',li:ct.linkedin_url||'',phone:ct.phone||'',valid:!!ct.phone_valid,pass:ct.found_pass||0,tool:ct.phone_source||null,wf:ct.waterfall_at||null,exported:!!ct.exported_at,imported:ct.captured_date||''});co._pk[ct.contact_key]=idx;});
     const jbk={};
     jobs.forEach(j=>{const co=byco[j.company_key];if(!co)return;const days=daysSince(j.posted_date);const job={idx:0,job_key:j.job_key,title:j.title||'',category:j.category||'other',cat_label:j.cat_label||'Other',posted:j.posted_date||'',days:days,fresh:days<=15,source:j.source||'',url:j.url||'',added:(j.created_at||'').slice(0,10),people:[]};co.jobs.push(job);jbk[j.job_key]={job,co};});
     links.forEach(l=>{const jb=jbk[l.job_key];if(!jb)return;const pidx=jb.co._pk[l.contact_key];if(pidx!==undefined)jb.job.people.push(pidx);});
@@ -874,6 +883,60 @@ async function uploadEnrichment(){
     st.innerHTML='<span style="color:var(--green)">✓ '+tool+': matched '+matched+' contacts, filled '+filledPhone+' new phone number'+(filledPhone===1?'':'s')+' and '+filledEmail+' new email'+(filledEmail===1?'':'s')+'.'+(missP?'<br>⬇ Downloaded '+missP+' contact'+(missP===1?'':'s')+' still missing a <b>phone</b> — run them through your next phone tool. (For emails, use the “Missing an email” button.)':' Everyone now has a phone! 🎉')+'</span>';
   }catch(e){st.innerHTML='<span style="color:var(--red)">Error: '+e.message+'</span>';}
   btn.disabled=false;
+}
+/* ================= STEP 3: automatic phone waterfall (LeadMagic -> Prospeo -> PDL, Trestle-checked) =================
+   The API keys live in Supabase (Edge Function "phone-waterfall"); this page only sends contacts and saves results. */
+var WF_BATCH=10,wfStopFlag=false;
+function stopWaterfall(){wfStopFlag=true;var s=document.getElementById('wfStop');if(s){s.disabled=true;s.textContent='Stopping after this batch…';}}
+function waterfallQueue(retry){
+  var q=[];
+  companies.forEach(function(c){
+    var have=c.people.filter(function(p){return p.phone;}).length;
+    if(have>=PHONE_CAP)return;
+    c.people.filter(function(p){return !p.phone&&(retry||!p.wf);})
+      .sort(function(a,b){return (a.rank||8)-(b.rank||8);})
+      .forEach(function(p){var nm=splitName(p.name);q.push({co:c.co_key,contact:{contact_key:p.ckey,name:p.name,first_name:nm.first,last_name:nm.last,company:c.name,website:c.website||'',linkedin_url:p.li||'',email:p.email||''}});});
+  });
+  return q;
+}
+async function runWaterfall(){
+  var st=document.getElementById('wfStatus'),btn=document.getElementById('wfBtn'),stop=document.getElementById('wfStop');
+  var retry=document.getElementById('wfRetry').checked;
+  var q=waterfallQueue(retry);
+  if(!q.length){st.innerHTML='<span style="color:var(--green)">Nobody left to run — everyone has a phone, was already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
+  if(!confirm('Run '+q.length+' contact'+(q.length===1?'':'s')+' through LeadMagic → Prospeo → People Data Labs, with Trestle checking every number?\n\nThis uses paid credits. Providers only charge when they find a number; Trestle charges per check.'))return;
+  btn.disabled=true;wfStopFlag=false;stop.style.display='';stop.disabled=false;stop.textContent='Stop';
+  var phonesAt={};companies.forEach(function(c){phonesAt[c.co_key]=c.people.filter(function(p){return p.phone;}).length;});
+  var bySrc={},done=0,found=0,emails=0,rejected=0,err='';
+  try{
+    for(var i=0;i<q.length&&!wfStopFlag;i+=WF_BATCH){
+      var batch=q.slice(i,i+WF_BATCH).filter(function(x){return phonesAt[x.co]<PHONE_CAP;});
+      if(!batch.length)continue;
+      st.textContent='Running '+(i+1)+'–'+Math.min(i+WF_BATCH,q.length)+' of '+q.length+'… found '+found+' real numbers so far.';
+      var r=await sbFetch('/functions/v1/phone-waterfall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contacts:batch.map(function(x){return x.contact;})})});
+      var j=await r.json().catch(function(){return {};});
+      if(!r.ok)throw new Error(j.error||('waterfall service HTTP '+r.status+' — is the phone-waterfall function deployed?'));
+      var coOf={};batch.forEach(function(x){coOf[x.contact.contact_key]=x.co;});
+      var now=new Date().toISOString(),rows=[];
+      (j.results||[]).forEach(function(res){
+        done++;
+        var note=(res.tried||[]).map(function(t){return t.provider+': '+t.result;}).join(' | ').slice(0,1000);
+        var row={contact_key:res.contact_key,waterfall_at:now,waterfall_note:note};
+        if(res.phone){row.phone=res.phone;row.phone_source=res.phone_source;row.phone_valid=true;row.phone_grade=res.check.grade;row.phone_activity=res.check.activity;row.phone_line_type=res.check.line_type;found++;bySrc[res.phone_source]=(bySrc[res.phone_source]||0)+1;phonesAt[coOf[res.contact_key]]++;}
+        else if((res.tried||[]).some(function(t){return /→/.test(t.result);}))rejected++;
+        if(res.email){row.email=res.email;emails++;}
+        rows.push(row);
+      });
+      if(rows.length)await sbWrite('contacts',rows,'contact_key');
+      if(j.error){err=j.error;break;}
+    }
+  }catch(e){err=e.message;if(/waterfall_|phone_grade|phone_activity|phone_line_type/.test(err))err+=' — run supabase/waterfall_columns.sql in the Supabase SQL Editor once.';}
+  var srcTxt=Object.keys(bySrc).map(function(k){return k+' '+bySrc[k];}).join(', ')||'none';
+  try{if(done)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done,result:found+' real phones ('+srcTxt+'), '+rejected+' rejected by Trestle'+(emails?', '+emails+' emails':'')}],'id');}catch(e){}
+  btn.disabled=false;stop.style.display='none';
+  await load();
+  var msg='Ran '+done+' of '+q.length+' contacts. Found <b>'+found+'</b> real phone number'+(found===1?'':'s')+' ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(emails?' Also filled '+emails+' missing email'+(emails===1?'':'s')+'.':'');
+  st.innerHTML=err?'<span style="color:var(--red)">Stopped: '+err+'</span><br>'+msg:(wfStopFlag?'<span>Stopped by you. '+msg+'</span>':'<span style="color:var(--green)">✓ '+msg+'</span>');
 }
 boot();
 </script></body></html>
