@@ -463,7 +463,22 @@ function exportCompany(i){const c=companies[i];dl([OUTHEAD,...perCompanyRows(c)]
 function populateDay(){const days=[...new Set(companies.map(c=>c.captured))].filter(Boolean).sort().reverse();const sel=document.getElementById('dayf');if(sel)sel.innerHTML='<option value="">All days</option>'+days.map(d=>`<option value="${d}">${d}</option>`).join('');}
 function daysSince(d){if(!d)return 999;const dt=new Date(d+'T00:00:00Z');return Math.floor((Date.now()-dt.getTime())/86400000);}
 async function sbFetch(path,opts){opts=opts||{};opts.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+(TOKEN||SB_KEY)},opts.headers||{});var r=await fetch(SB_URL+path,opts);if(r.status===401&&TOKEN){if(await refreshToken()){opts.headers.Authorization='Bearer '+TOKEN;r=await fetch(SB_URL+path,opts);}else{signOut();throw new Error('Your session expired — please log in again.');}}return r;}
-async function sbGet(path){const r=await sbFetch('/rest/v1/'+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+async function sbGet1(path){const r=await sbFetch('/rest/v1/'+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+// Supabase returns at most 1,000 rows per request, whatever "limit" says — so read big tables page by page.
+var SB_PAGE=1000,SB_ORDER={companies:'co_key',job_postings:'job_key',contacts:'contact_key',job_contacts:'job_key,contact_key'};
+async function sbGet(path){
+  var m=path.match(/[?&]limit=(\d+)/),want=m?+m[1]:SB_PAGE;
+  if(want<=SB_PAGE)return sbGet1(path);
+  var table=path.split('?')[0],base=path.replace(/([?&])limit=\d+&?/,'$1').replace(/[?&]$/,'');
+  if(!/[?&]order=/.test(base)&&SB_ORDER[table])base+=(base.indexOf('?')<0?'?':'&')+'order='+SB_ORDER[table];
+  var out=[];
+  for(var off=0;off<want;off+=SB_PAGE){
+    var page=await sbGet1(base+(base.indexOf('?')<0?'?':'&')+'limit='+Math.min(SB_PAGE,want-off)+'&offset='+off);
+    out=out.concat(page);
+    if(page.length<SB_PAGE)break;
+  }
+  return out;
+}
 async function sbDeleteAll(table,col){var r=await sbFetch('/rest/v1/'+table+'?'+col+'=not.is.null',{method:'DELETE',headers:{'Prefer':'return=minimal'}});if(!r.ok)throw new Error(table+' '+r.status+': '+(await r.text()).slice(0,140));}
 function delFail(e){alert('Delete failed: '+e.message+'\n\nMost likely the database isn\'t allowing deletes yet. Run fix_permissions.sql in Supabase (SQL Editor) once, then try again.');}
 async function delCompany(ck,name){if(!confirm('Delete "'+name+'" and ALL its job posts and contacts?\n\nThis cannot be undone.'))return;try{await sbDelete('companies','co_key',[ck]);await load();}catch(e){delFail(e);}}
