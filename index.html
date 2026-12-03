@@ -907,13 +907,13 @@ async function runWaterfall(){
   if(!confirm('Run '+q.length+' contact'+(q.length===1?'':'s')+' through LeadMagic → Prospeo → People Data Labs, with Trestle checking every number?\n\nThis uses paid credits. Providers only charge when they find a number; Trestle charges per check.'))return;
   btn.disabled=true;wfStopFlag=false;stop.style.display='';stop.disabled=false;stop.textContent='Stop';
   var phonesAt={};companies.forEach(function(c){phonesAt[c.co_key]=c.people.filter(function(p){return p.phone;}).length;});
-  var bySrc={},done=0,found=0,emails=0,rejected=0,pending=0,err='';
+  var bySrc={},done=0,found=0,emails=0,rejected=0,pending=0,unchecked=0,trestleDown='',err='';
   try{
     for(var i=0;i<q.length&&!wfStopFlag;i+=WF_BATCH){
       var batch=q.slice(i,i+WF_BATCH).filter(function(x){return phonesAt[x.co]<PHONE_CAP;});
       if(!batch.length)continue;
       st.textContent='Running '+(i+1)+'–'+Math.min(i+WF_BATCH,q.length)+' of '+q.length+'… found '+found+' real numbers so far.';
-      var r=await sbFetch('/functions/v1/phone-waterfall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contacts:batch.map(function(x){return x.contact;})})});
+      var r=await sbFetch('/functions/v1/phone-waterfall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contacts:batch.map(function(x){return x.contact;}),skip_trestle:trestleDown||undefined})});
       var j=await r.json().catch(function(){return {};});
       if(!r.ok)throw new Error(j.error||('waterfall service HTTP '+r.status+' — is the phone-waterfall function deployed?'));
       var coOf={};batch.forEach(function(x){coOf[x.contact.contact_key]=x.co;});
@@ -923,20 +923,21 @@ async function runWaterfall(){
         var note=(res.tried||[]).map(function(t){return t.provider+': '+t.result;}).join(' | ').slice(0,1000);
         if(res.pending_phone){pending++;rows.push({contact_key:res.contact_key,phone_pending:res.pending_phone,phone_pending_source:res.pending_source,waterfall_note:note});if(res.email){emails++;rows.push({contact_key:res.contact_key,email:res.email});}return;}
         var row={contact_key:res.contact_key,waterfall_at:now,waterfall_note:note,phone_pending:null,phone_pending_source:null};
-        if(res.phone){row.phone=res.phone;row.phone_source=res.phone_source;row.phone_valid=true;row.phone_grade=res.check.grade;row.phone_activity=res.check.activity;row.phone_line_type=res.check.line_type;found++;bySrc[res.phone_source]=(bySrc[res.phone_source]||0)+1;phonesAt[coOf[res.contact_key]]++;}
+        if(res.phone){row.phone=res.phone;row.phone_source=res.phone_source;row.phone_valid=!!res.check;if(res.check){row.phone_grade=res.check.grade;row.phone_activity=res.check.activity;row.phone_line_type=res.check.line_type;}else unchecked++;found++;bySrc[res.phone_source]=(bySrc[res.phone_source]||0)+1;phonesAt[coOf[res.contact_key]]++;}
         else if((res.tried||[]).some(function(t){return /→/.test(t.result);}))rejected++;
         if(res.email){row.email=res.email;emails++;}
         rows.push(row);
       });
       if(rows.length)await sbWrite('contacts',rows,'contact_key');
+      if(j.trestle_down&&!trestleDown){trestleDown=j.trestle_down;}
       if(j.error){err=j.error;break;}
     }
   }catch(e){err=e.message;if(/failed to fetch|load failed|networkerror/i.test(err))err='could not reach the "phone-waterfall" function in Supabase — check it is deployed under exactly that name.';if(/waterfall_|phone_grade|phone_activity|phone_line_type|phone_pending/.test(err))err+=' — run supabase/waterfall_columns.sql in the Supabase SQL Editor once.';}
   var srcTxt=Object.keys(bySrc).map(function(k){return k+' '+bySrc[k];}).join(', ')||'none';
-  try{if(done)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done,result:found+' real phones ('+srcTxt+'), '+rejected+' rejected by Trestle'+(emails?', '+emails+' emails':'')}],'id');}catch(e){}
+  try{if(done)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done,result:found+' phones ('+srcTxt+')'+(unchecked?', '+unchecked+' not Trestle-checked':'')+', '+rejected+' rejected by Trestle'+(emails?', '+emails+' emails':'')}],'id');}catch(e){}
   btn.disabled=false;stop.style.display='none';
   await load();
-  var msg='Ran '+done+' of '+q.length+' contacts. Found <b>'+found+'</b> real phone number'+(found===1?'':'s')+' ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(emails?' Also filled '+emails+' missing email'+(emails===1?'':'s')+'.':'')+(pending?' '+pending+' number'+(pending===1?' was':'s were')+' found but not checked yet — '+(pending===1?'it':'they')+' will be checked first next run (no extra provider cost).':'');
+  var msg='Ran '+done+' of '+q.length+' contacts. Found <b>'+found+'</b> phone number'+(found===1?'':'s')+' ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(unchecked?' <b>'+unchecked+' of them were saved without a Trestle check</b>'+(trestleDown?' ('+trestleDown+')':' (Trestle didn\'t answer in time)')+'.':'')+(emails?' Also filled '+emails+' missing email'+(emails===1?'':'s')+'.':'')+(pending?' '+pending+' number'+(pending===1?' was':'s were')+' found but not checked yet — '+(pending===1?'it':'they')+' will be checked first next run (no extra provider cost).':'');
   st.innerHTML=err?'<span style="color:var(--red)">Stopped: '+err+'</span><br>'+msg:(wfStopFlag?'<span>Stopped by you. '+msg+'</span>':'<span style="color:var(--green)">✓ '+msg+'</span>');
 }
 boot();

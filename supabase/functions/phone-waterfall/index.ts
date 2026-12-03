@@ -148,63 +148,74 @@ const PROVIDERS: [string, (c: Contact) => Promise<Found | null>, string][] = [
 ];
 
 // ---------------- Trestle ----------------
-async function trestle(c: Contact, phone: string): Promise<Check> {
+// If Trestle can't be used (no credits left, bad key, outage), the waterfall KEEPS GOING without it:
+// the first number found is saved as "not checked by Trestle" instead of stopping the run.
+let trestleDown = ""; // set once Trestle is out for this request; later checks are skipped
+
+const sleep = (ms: number) => new Promise((s) => setTimeout(s, ms));
+
+// Returns the check, or null when Trestle couldn't be used for this number.
+async function trestle(c: Contact, phone: string): Promise<Check | null> {
+  if (trestleDown || !env("TRESTLE_API_KEY")) return null;
   const p = new URLSearchParams({ name: fullName(c) || "Unknown", phone });
   if (c.email) p.set("email", c.email);
   if (c.company) p.set("business.name", c.company);
-  const r = await call("https://api.trestleiq.com/2.0/real_contact?" + p.toString(), {
-    headers: { "x-api-key": env("TRESTLE_API_KEY") },
-  }, 6); // more patient retries: Trestle limits calls per second
-  if (r.status === 401 || r.status === 403) throw new Error("Trestle " + r.status + ": check key");
-  if (r.status === 429) {
-    const t = await r.text().catch(() => "");
-    if (/QUOTA/i.test(t)) throw new Error("Trestle quota used up — your Trestle plan has no checks left. Top up or upgrade in Trestle, then run again.");
-    throw new Error("Trestle is limiting how fast we can check numbers — wait a minute and run again.");
+  const url = "https://api.trestleiq.com/2.0/real_contact?" + p.toString();
+  for (let attempt = 0; ; attempt++) {
+    let r: Response;
+    try { r = await call(url, { headers: { "x-api-key": env("TRESTLE_API_KEY") } }, 1); }
+    catch { return null; } // network trouble: treat this one as unchecked
+    if (r.status === 401 || r.status === 403) { trestleDown = "Trestle key not accepted (" + r.status + ")"; return null; }
+    if (r.status === 429) {
+      const t = await r.text().catch(() => "");
+      if (/QUOTA/i.test(t)) { trestleDown = "Trestle credits used up"; return null; }
+      if (attempt < 4) { await sleep(2000 * 2 ** attempt); continue; } // too fast: wait and retry
+      return null; // still rate-limited: save this one unchecked
+    }
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => ({}));
+    const ph = j?.phone || {};
+    const grade = ph.contact_grade ?? null;
+    const activity = typeof ph.activity_score === "number" ? ph.activity_score : null;
+    const valid = typeof ph.is_valid === "boolean" ? ph.is_valid : null;
+    let reason = "";
+    if (valid !== true) reason = "not a valid number";
+    else if (!grade || !OK_GRADES.includes(grade)) reason = "contact grade " + (grade || "unknown");
+    else if (activity !== null && activity < MIN_ACTIVITY) reason = "activity score " + activity + " (likely disconnected)";
+    return { real: !reason, grade, activity, line_type: ph.line_type ?? null, valid, reason: reason || "real contact" };
   }
-  if (!r.ok) return { real: false, grade: null, activity: null, line_type: null, valid: null, reason: "Trestle error " + r.status };
-  const j = await r.json().catch(() => ({}));
-  const ph = j?.phone || {};
-  const grade = ph.contact_grade ?? null;
-  const activity = typeof ph.activity_score === "number" ? ph.activity_score : null;
-  const valid = typeof ph.is_valid === "boolean" ? ph.is_valid : null;
-  let reason = "";
-  if (valid !== true) reason = "not a valid number";
-  else if (!grade || !OK_GRADES.includes(grade)) reason = "contact grade " + (grade || "unknown");
-  else if (activity !== null && activity < MIN_ACTIVITY) reason = "activity score " + activity + " (likely disconnected)";
-  return { real: !reason, grade, activity, line_type: ph.line_type ?? null, valid, reason: reason || "real contact" };
 }
 
 // ---------------- One contact through the waterfall ----------------
 async function runOne(c: Contact) {
   const tried: { provider: string; result: string }[] = [];
   let email: string | undefined;
-  // If Trestle failed last time, re-check that already-paid-for number first and resume after its provider.
+  // A number found on an earlier run that was never checked: check it first, resume after its provider.
   let start = 0;
   if (c.pending_phone && c.pending_source) {
     const idx = PROVIDERS.findIndex(([n]) => n === c.pending_source);
-    let chk: Check;
-    try { chk = await trestle(c, c.pending_phone); }
-    catch (e) { return { contact_key: c.contact_key, pending_phone: c.pending_phone, pending_source: c.pending_source, tried, fatal: (e as Error).message }; }
+    const chk = await trestle(c, c.pending_phone);
+    if (!chk) {
+      tried.push({ provider: c.pending_source, result: c.pending_phone + " → saved, not checked by Trestle" });
+      return { contact_key: c.contact_key, phone: c.pending_phone, phone_source: c.pending_source, check: null, unchecked: true, tried };
+    }
     tried.push({ provider: c.pending_source, result: c.pending_phone + " → " + chk.reason + " (re-checked)" });
     if (chk.real) return { contact_key: c.contact_key, phone: c.pending_phone, phone_source: c.pending_source, check: chk, tried };
     start = idx + 1;
   }
   for (const [name, fn, key] of PROVIDERS.slice(start)) {
     if (!env(key)) { tried.push({ provider: name, result: "skipped (no API key set)" }); continue; }
-    const f = await fn(c); // throws on bad key / no credits -> whole run stops
+    const f = await fn(c); // throws on bad provider key / no provider credits -> run stops
     if (!f) { tried.push({ provider: name, result: "no number" }); continue; }
     if (f.email && !c.email && !email) email = f.email;
-    let chk: Check;
-    try { chk = await trestle(c, f.phone); }
-    catch (e) {
-      // Keep the number we just paid for; it gets checked on the next run.
-      tried.push({ provider: name, result: f.phone + " → not checked yet (Trestle unavailable)" });
-      return { contact_key: c.contact_key, pending_phone: f.phone, pending_source: name, email, tried, fatal: (e as Error).message };
+    const chk = await trestle(c, f.phone);
+    if (!chk) {
+      // Trestle unavailable: keep the first number found (same as the manual upload flow).
+      tried.push({ provider: name, result: f.phone + " → saved, not checked by Trestle" });
+      return { contact_key: c.contact_key, phone: f.phone, phone_source: name, check: null, unchecked: true, email, tried };
     }
     tried.push({ provider: name, result: f.phone + " → " + chk.reason });
-    if (chk.real) {
-      return { contact_key: c.contact_key, phone: f.phone, phone_source: name, check: chk, email, tried };
-    }
+    if (chk.real) return { contact_key: c.contact_key, phone: f.phone, phone_source: name, check: chk, email, tried };
   }
   return { contact_key: c.contact_key, phone: null, phone_source: null, check: null, email, tried };
 }
@@ -221,11 +232,12 @@ Deno.serve(async (req) => {
   });
   if (!who.ok) return json({ error: "Please sign in to the dashboard first." }, 401);
 
-  if (!env("TRESTLE_API_KEY")) return json({ error: "TRESTLE_API_KEY is not set in Supabase secrets." }, 500);
-
-  let body: { contacts?: Contact[] };
+  let body: { contacts?: Contact[]; skip_trestle?: string };
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
   const list = (body.contacts || []).filter((c) => c && c.contact_key).slice(0, MAX_BATCH);
+
+  // The page passes skip_trestle once an earlier batch found Trestle out, so we don't keep knocking.
+  trestleDown = body.skip_trestle || (env("TRESTLE_API_KEY") ? "" : "TRESTLE_API_KEY is not set");
 
   const results: unknown[] = new Array(list.length);
   let fatal = "";
@@ -233,13 +245,10 @@ Deno.serve(async (req) => {
   async function worker() {
     while (!fatal && next < list.length) {
       const i = next++;
-      try {
-        const r = await runOne(list[i]);
-        results[i] = r;
-        if ("fatal" in r && r.fatal) fatal = r.fatal;
-      } catch (e) { fatal = (e as Error).message; }
+      try { results[i] = await runOne(list[i]); }
+      catch (e) { fatal = (e as Error).message; }
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  return json({ results: results.filter(Boolean), error: fatal || undefined });
+  return json({ results: results.filter(Boolean), error: fatal || undefined, trestle_down: trestleDown || undefined });
 });
