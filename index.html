@@ -131,7 +131,7 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
     <div id="pplStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
   <div class="card"><div class="card-h"><h2>⚡ Step 3 · Automatic phone &amp; email waterfall</h2></div><div class="card-b">
-    <div class="muted" style="margin-bottom:10px">One click: everyone still missing a phone goes through <b>LeadMagic</b> first. Anyone not found — or whose number <b>Trestle</b> says isn't a real, reachable contact — goes to <b>Prospeo</b>, then <b>People Data Labs</b>. Only Trestle-approved numbers are saved. Best-ranked people go first, and companies that already have 5 phones are skipped.<br>Then everyone still missing an <b>email</b> (at every company) goes through LeadMagic → Prospeo → People Data Labs; only verified work emails are saved. Anyone none of them can find gets a placeholder like <b>jane.doe.placeholder@company.com</b> so they can go into HubSpot.</div>
+    <div class="muted" style="margin-bottom:10px">One click: everyone still missing a phone goes through <b>LeadMagic</b> first. Anyone not found — or whose number <b>Trestle</b> says isn't a real, reachable contact — goes to <b>Prospeo</b>, then <b>People Data Labs</b>. Only Trestle-approved numbers are saved. Best-ranked people go first, and companies that already have 5 phones are skipped.<br>Then everyone still missing an <b>email</b> (at every company) goes through LeadMagic → Prospeo → People Data Labs; only verified work emails are saved. Anyone none of them can find gets a placeholder like <b>jane.doe.placeholder@company.com</b> so they can go into HubSpot.<br><b>Only contacts imported on or after Dec 5, 2026 that have never been exported are ever enriched</b> — anything older or already in your CRM is left alone.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="btn primary" onclick="runWaterfall()" id="wfBtn">⚡ Run waterfall</button>
       <button class="btn" onclick="stopWaterfall()" id="wfStop" style="border:1px solid var(--line);display:none">Stop</button>
@@ -913,13 +913,16 @@ function placeholderEmail(name,website){var d=emailDomain(website);if(!d)return 
 async function fillPlaceholderEmails(keys){
   var rows=[],noSite=0;
   companies.forEach(function(c){c.people.forEach(function(p){
-    if(p.email||!keys[p.ckey])return;
+    if(p.email||!keys[p.ckey]||!wfEligible(p))return;
     var e=placeholderEmail(p.name,c.website);
     if(e)rows.push({contact_key:p.ckey,email:e});else noSite++;
   });});
   if(rows.length)await sbWrite('contacts',rows,'contact_key');
   return {made:rows.length,noSite:noSite};
 }
+// Only enrich contacts imported on/after this date that were never exported (exported ones are already in the CRM).
+var WF_START='2026-12-05';
+function wfEligible(p){return !p.exported&&(p.imported||'')>=WF_START;}
 var WF_BATCH=10,wfStopFlag=false;
 function stopWaterfall(){wfStopFlag=true;var s=document.getElementById('wfStop');if(s){s.disabled=true;s.textContent='Stopping after this batch…';}}
 function wfContact(c,p){var nm=splitName(p.name);return {contact_key:p.ckey,name:p.name,first_name:nm.first,last_name:nm.last,company:c.name,website:c.website||'',linkedin_url:p.li||'',email:realEmail(p.email),pending_phone:p.pend||undefined,pending_source:p.pendSrc||undefined};}
@@ -928,7 +931,7 @@ function waterfallQueue(retry){
   companies.forEach(function(c){
     var have=c.people.filter(function(p){return p.phone;}).length;
     if(have>=PHONE_CAP)return;
-    c.people.filter(function(p){return !p.phone&&(retry||!p.wf||p.pend);})
+    c.people.filter(function(p){return wfEligible(p)&&!p.phone&&(retry||!p.wf||p.pend);})
       .sort(function(a,b){return (a.rank||8)-(b.rank||8);})
       .forEach(function(p){q.push({co:c.co_key,contact:wfContact(c,p)});});
   });
@@ -937,7 +940,7 @@ function waterfallQueue(retry){
 // Email search: everyone with no email (every company, no 5-phone limit). With "Also retry", placeholders are searched again too.
 function emailQueue(retry){
   var q=[];
-  companies.forEach(function(c){c.people.forEach(function(p){if(!p.email||(retry&&isPlaceholderEmail(p.email)))q.push({co:c.co_key,contact:wfContact(c,p)});});});
+  companies.forEach(function(c){c.people.forEach(function(p){if(wfEligible(p)&&(!p.email||(retry&&isPlaceholderEmail(p.email))))q.push({co:c.co_key,contact:wfContact(c,p)});});});
   return q;
 }
 async function wfCall(payload){
@@ -950,7 +953,7 @@ async function runWaterfall(){
   var st=document.getElementById('wfStatus'),btn=document.getElementById('wfBtn'),stop=document.getElementById('wfStop');
   var retry=document.getElementById('wfRetry').checked;
   var q=waterfallQueue(retry),eq0=emailQueue(retry).length;
-  if(!q.length&&!eq0){st.innerHTML='<span style="color:var(--green)">Nobody left to run — everyone has an email, and everyone has a phone, was already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
+  if(!q.length&&!eq0){st.innerHTML='<span style="color:var(--green)">Nobody left to run. Only contacts imported on or after Dec 5, 2026 that were never exported are enriched, and all of those have an email and a phone, were already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
   if(!confirm('Run the waterfall?\n\n• Phones: '+q.length+' contact'+(q.length===1?'':'s')+' through LeadMagic → Prospeo → People Data Labs, Trestle checking every number.\n• Emails: about '+eq0+' contact'+(eq0===1?'':'s')+' with no email through LeadMagic → Prospeo → People Data Labs. Anyone still without one gets a placeholder (name.placeholder@company).\n\nThis uses paid credits. Providers only charge when they find something; Trestle charges per check.'))return;
   btn.disabled=true;wfStopFlag=false;stop.style.display='';stop.disabled=false;stop.textContent='Stop';
   var phonesAt={};companies.forEach(function(c){phonesAt[c.co_key]=c.people.filter(function(p){return p.phone;}).length;});
