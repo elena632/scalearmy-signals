@@ -283,7 +283,7 @@ function openCo(i){
 }
 function fullPerson(p){return `<div class="prow" style="padding:14px 18px;border-top:1px solid var(--line)"><div class="av" style="width:42px;height:42px;font-size:14px">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
   <div style="flex:1"><div class="pname" style="font-size:14px">${p.name} ${rankBadge(p.rank)}</div><div class="ptitle">${p.title}</div>
-  <div class="contactline">${p.email?'✉️ '+p.email:'✉️ no email yet'} &nbsp;·&nbsp; ${p.phone?'📞 '+p.phone:'📞 no number yet'} &nbsp;·&nbsp; 🔗 ${p.li}</div></div>
+  <div class="contactline">${p.email?'✉️ '+p.email+(isPlaceholderEmail(p.email)?' <span class="muted">(placeholder)</span>':''):'✉️ no email yet'} &nbsp;·&nbsp; ${p.phone?'📞 '+p.phone:'📞 no number yet'} &nbsp;·&nbsp; 🔗 ${p.li}</div></div>
   <div style="text-align:right">${enrPill(p)}</div></div>`}
 function openJob(ci,ji){
   const c=companies[ci], j=c.jobs[ji]; cc=c;
@@ -358,7 +358,7 @@ function renderContacts(){
     <td class="tr" title="${(x.p.title||'').replace(/"/g,'&quot;')}">${x.p.title||'<span class="muted">—</span>'}</td>
     <td class="co" title="${(x.c.name||'').replace(/"/g,'&quot;')}">${x.c.name}${x.c.website?`<small><a href="${web(x.c.website)}" target="_blank" onclick="event.stopPropagation()" style="color:var(--muted)">${x.c.website.replace(/^https?:\/\//,'').replace(/\/$/,'')}</a></small>`:''}</td>
     <td>${x.p.phone?x.p.phone:'<span class="muted">—</span>'}</td>
-    <td style="text-align:center">${x.p.email?'✓':'<span class="muted">—</span>'}</td>
+    <td style="text-align:center">${realEmail(x.p.email)?'✓':(x.p.email?'<span class="muted" title="placeholder email">◌</span>':'<span class="muted">—</span>')}</td>
     <td>${x.p.tool?`<span class="badge b-other">${x.p.tool}</span>`:'<span class="muted">—</span>'}</td>
     <td class="tr" title="${j?(j.title||'').replace(/"/g,'&quot;'):''}">${j?(j.url?`<a href="${j.url}" target="_blank" onclick="event.stopPropagation()">${j.title} ↗</a>`:j.title):'<span class="muted">—</span>'}</td>
     <td class="muted">${j?(j.posted||'—'):'—'}</td>
@@ -548,7 +548,7 @@ async function load(){
     comps.sort((a,b)=>(b.fresh_count-a.fresh_count)||(b.total-a.total)||a.name.localeCompare(b.name));
     companies=comps.map((c,i)=>({...c,_i:i}));
     let total=0,withPhone=0,withEmail=0;var toolFound={};
-    companies.forEach(c=>c.people.forEach(p=>{total++;if(p.phone){withPhone++;var tn=p.tool||'Unknown';toolFound[tn]=(toolFound[tn]||0)+1;}if(p.email)withEmail++;}));
+    companies.forEach(c=>c.people.forEach(p=>{total++;if(p.phone){withPhone++;var tn=p.tool||'Unknown';toolFound[tn]=(toolFound[tn]||0)+1;}if(realEmail(p.email))withEmail++;}));
     DB.analytics={toolFound:toolFound,total:total,withPhone:withPhone,withEmail:withEmail,missPhone:total-withPhone,missEmail:total-withEmail};
     // company-level coverage stats
     var withPpl=companies.filter(c=>c.people.length>0).length;
@@ -805,7 +805,7 @@ async function uploadPeople(){
     // seed dedupe indexes from contacts ALREADY in the database, so re-uploads never double a person
     var existCons=await sbGet('contacts?select=contact_key,company_key,name,title,rank,linkedin_url,email&limit=50000');
     var byLi={},byEm={},byFi={},keyLi={},keyRec={};
-    function regKey(k,rec){keyRec[k]=rec;if(rec.linkedin_url){var L=normLi(rec.linkedin_url);byLi[L]=k;keyLi[k]=L;}if(rec.email){byEm[rec.email.toLowerCase()]=k;}if(rec.name)byFi[fiKeyOf(rec.company_key,rec.name)]=k;}
+    function regKey(k,rec){keyRec[k]=rec;if(rec.linkedin_url){var L=normLi(rec.linkedin_url);byLi[L]=k;keyLi[k]=L;}if(realEmail(rec.email)){byEm[rec.email.toLowerCase()]=k;}if(rec.name)byFi[fiKeyOf(rec.company_key,rec.name)]=k;}
     existCons.forEach(function(c){regKey(c.contact_key,c);});
     var byKey={},jcseen={},jclinks=[],unmatched=0,nocompany=0;
     p.rows.forEach(function(r){
@@ -829,7 +829,7 @@ async function uploadPeople(){
         title:(title&&title.length>((cur.title||'').length))?title:(cur.title||title),
         rank:Math.min(cur.rank||9,rankFromTitle(title)||9),
         linkedin_url:cur.linkedin_url||li||'',captured_date:today};
-      var mEmail=cur.email||email;if(mEmail)merged.email=mEmail;
+      var mEmail=realEmail(cur.email)||email||cur.email;if(mEmail)merged.email=mEmail;
       byKey[k]=merged;regKey(k,merged);
       var cjobs=jobsByCo[cokey]||[];var pcat=classifyU(merged.title);var top=(merged.rank===2||merged.rank===3||merged.rank===4);
       cjobs.forEach(function(j){if(top||j.category===pcat){var jk=j.job_key+'::'+k;if(!jcseen[jk]){jcseen[jk]=1;jclinks.push({job_key:j.job_key,contact_key:k});}}});
@@ -852,9 +852,9 @@ var PHONE_CAP=5; // once a company already has this many contacts WITH a phone, 
 function missesRowsFor(need){
   var rows=[['Company','Company Website','First name','Last name','Title','Rank','LinkedIn','Email','Phone']];
   companies.forEach(function(c){
-    var have=c.people.filter(function(p){return need==='phone'?p.phone:p.email;}).length;
+    var have=c.people.filter(function(p){return need==='phone'?p.phone:realEmail(p.email);}).length;
     if(have>=PHONE_CAP)return; // already have enough at this company — don't chase more
-    c.people.forEach(function(p){var missing=need==='phone'?!p.phone:!p.email;if(missing){var nm=splitName(p.name);rows.push([c.name,c.website||'',nm.first,nm.last,p.title,p.rank,p.li||'',p.email||'',p.phone||'']);}});
+    c.people.forEach(function(p){var missing=need==='phone'?!p.phone:!realEmail(p.email);if(missing){var nm=splitName(p.name);rows.push([c.name,c.website||'',nm.first,nm.last,p.title,p.rank,p.li||'',p.email||'',p.phone||'']);}});
   });
   return rows;
 }
@@ -872,7 +872,7 @@ async function uploadEnrichment(){
     st.textContent='Matching to your contacts…';
     var cons=await sbGet('contacts?select=contact_key,name,company_key,email,linkedin_url,phone&limit=50000');
     var byLi={},byEmail={},byName={},byFi={};
-    cons.forEach(function(c){if(c.linkedin_url)byLi[normLi(c.linkedin_url)]=c;if(c.email)byEmail[c.email.toLowerCase()]=c;byName[normTitle(c.name||'')+'|'+(c.company_key||'')]=c;if(c.name)byFi[fiKeyOf(c.company_key||'',c.name)]=c;});
+    cons.forEach(function(c){if(c.linkedin_url)byLi[normLi(c.linkedin_url)]=c;if(realEmail(c.email))byEmail[c.email.toLowerCase()]=c;byName[normTitle(c.name||'')+'|'+(c.company_key||'')]=c;if(c.name)byFi[fiKeyOf(c.company_key||'',c.name)]=c;});
     var updates={},matched=0,filledPhone=0,filledEmail=0;
     p.rows.forEach(function(r){
       var li=pickLi(r);
@@ -881,7 +881,7 @@ async function uploadEnrichment(){
       var company=pick(r,['company name','account name','company'],['linkedin','email','domain','url']);
       var c=(li&&byLi[normLi(li)])||(email&&byEmail[email.toLowerCase()])||byName[normTitle(name)+'|'+normCo(company)]||byFi[fiKeyOf(normCo(company),name)]||null;
       if(!c)return;matched++;
-      var u=updates[c.contact_key]||{contact_key:c.contact_key,_phone:c.phone,_email:c.email};
+      var u=updates[c.contact_key]||{contact_key:c.contact_key,_phone:c.phone,_email:realEmail(c.email)};
       var phone=pick(r,['mobile phone','mobile number','mobile','direct phone','direct dial','phone number','cell phone','cell','phone','telephone'],['valid','status','type','country','ext','count','company']);
       var newemail=pick(r,['work email','business email','email address','email'],['company','status','valid','verif','personal']);
       if(phone&&!u._phone){u.phone=phone;u.phone_source=tool;u._phone=phone;filledPhone++;}
@@ -901,6 +901,24 @@ async function uploadEnrichment(){
 }
 /* ================= STEP 3: automatic phone waterfall (LeadMagic -> Prospeo -> PDL, Trestle-checked) =================
    The API keys live in Supabase (Edge Function "phone-waterfall"); this page only sends contacts and saves results. */
+/* Placeholder emails: after the waterfall has tried someone and no provider found an email, give them
+   first.last.placeholder@companydomain so they can be imported into HubSpot. Easy to spot, never sent to providers,
+   still counted as "missing an email", and replaced automatically if a real email turns up later. */
+function isPlaceholderEmail(e){return /\.placeholder@/i.test(e||'');}
+function realEmail(e){return isPlaceholderEmail(e)?'':(e||'');}
+function emailDomain(w){var d=(w||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').split(/[\/?#:]/)[0];return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)?d:'';}
+function emailPart(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
+function placeholderEmail(name,website){var d=emailDomain(website);if(!d)return '';var nm=splitName(name),parts=[emailPart(nm.first),emailPart(nm.last)].filter(Boolean);if(!parts.length)return '';return parts.concat('placeholder').join('.')+'@'+d;}
+async function fillPlaceholderEmails(){
+  var rows=[],noSite=0;
+  companies.forEach(function(c){c.people.forEach(function(p){
+    if(p.email||!p.wf||p.pend)return;           // has an email, not through the waterfall yet, or still mid-check
+    var e=placeholderEmail(p.name,c.website);
+    if(e)rows.push({contact_key:p.ckey,email:e});else noSite++;
+  });});
+  if(rows.length)await sbWrite('contacts',rows,'contact_key');
+  return {made:rows.length,noSite:noSite};
+}
 var WF_BATCH=10,wfStopFlag=false;
 function stopWaterfall(){wfStopFlag=true;var s=document.getElementById('wfStop');if(s){s.disabled=true;s.textContent='Stopping after this batch…';}}
 function waterfallQueue(retry){
@@ -910,7 +928,7 @@ function waterfallQueue(retry){
     if(have>=PHONE_CAP)return;
     c.people.filter(function(p){return !p.phone&&(retry||!p.wf||p.pend);})
       .sort(function(a,b){return (a.rank||8)-(b.rank||8);})
-      .forEach(function(p){var nm=splitName(p.name);q.push({co:c.co_key,contact:{contact_key:p.ckey,name:p.name,first_name:nm.first,last_name:nm.last,company:c.name,website:c.website||'',linkedin_url:p.li||'',email:p.email||'',pending_phone:p.pend||undefined,pending_source:p.pendSrc||undefined}});});
+      .forEach(function(p){var nm=splitName(p.name);q.push({co:c.co_key,contact:{contact_key:p.ckey,name:p.name,first_name:nm.first,last_name:nm.last,company:c.name,website:c.website||'',linkedin_url:p.li||'',email:realEmail(p.email),pending_phone:p.pend||undefined,pending_source:p.pendSrc||undefined}});});
   });
   return q;
 }
@@ -918,7 +936,9 @@ async function runWaterfall(){
   var st=document.getElementById('wfStatus'),btn=document.getElementById('wfBtn'),stop=document.getElementById('wfStop');
   var retry=document.getElementById('wfRetry').checked;
   var q=waterfallQueue(retry);
-  if(!q.length){st.innerHTML='<span style="color:var(--green)">Nobody left to run — everyone has a phone, was already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
+  if(!q.length){var ph0={made:0};try{ph0=await fillPlaceholderEmails();if(ph0.made)await load();}catch(e){}
+    if(ph0.made){st.innerHTML='<span style="color:var(--green)">Nobody left to run. Added a placeholder email for '+ph0.made+' contact'+(ph0.made===1?'':'s')+' the waterfall had already tried.</span>';return;}
+    st.innerHTML='<span style="color:var(--green)">Nobody left to run — everyone has a phone, was already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
   if(!confirm('Run '+q.length+' contact'+(q.length===1?'':'s')+' through LeadMagic → Prospeo → People Data Labs, with Trestle checking every number?\n\nThis uses paid credits. Providers only charge when they find a number; Trestle charges per check.'))return;
   btn.disabled=true;wfStopFlag=false;stop.style.display='';stop.disabled=false;stop.textContent='Stop';
   var phonesAt={};companies.forEach(function(c){phonesAt[c.co_key]=c.people.filter(function(p){return p.phone;}).length;});
@@ -952,7 +972,12 @@ async function runWaterfall(){
   try{if(done)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done,result:found+' phones ('+srcTxt+')'+(unchecked?', '+unchecked+' not Trestle-checked':'')+', '+rejected+' rejected by Trestle'+(emails?', '+emails+' emails':'')}],'id');}catch(e){}
   btn.disabled=false;stop.style.display='none';
   await load();
-  var msg='Ran '+done+' of '+q.length+' contacts. Found <b>'+found+'</b> phone number'+(found===1?'':'s')+' ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(unchecked?' <b>'+unchecked+' of them were saved without a Trestle check</b>'+(trestleDown?' ('+trestleDown+')':' (Trestle didn\'t answer in time)')+'.':'')+(emails?' Also filled '+emails+' missing email'+(emails===1?'':'s')+'.':'')+(pending?' '+pending+' number'+(pending===1?' was':'s were')+' found but not checked yet — '+(pending===1?'it':'they')+' will be checked first next run (no extra provider cost).':'');
+  var ph={made:0,noSite:0};
+  try{ph=await fillPlaceholderEmails();if(ph.made)await load();}catch(e){ph.err=e.message;}
+  var phTxt=ph.made?' Added a placeholder email for '+ph.made+' contact'+(ph.made===1?'':'s')+' still without one (name.placeholder@company).':'';
+  if(ph.noSite)phTxt+=' '+ph.noSite+' still have no email because their company has no website.';
+  if(ph.err)phTxt+=' Couldn\'t add placeholder emails: '+ph.err+'.';
+  var msg='Ran '+done+' of '+q.length+' contacts. Found <b>'+found+'</b> phone number'+(found===1?'':'s')+' ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(unchecked?' <b>'+unchecked+' of them were saved without a Trestle check</b>'+(trestleDown?' ('+trestleDown+')':' (Trestle didn\'t answer in time)')+'.':'')+(emails?' Also filled '+emails+' missing email'+(emails===1?'':'s')+'.':'')+(pending?' '+pending+' number'+(pending===1?' was':'s were')+' found but not checked yet — '+(pending===1?'it':'they')+' will be checked first next run (no extra provider cost).':'')+phTxt;
   st.innerHTML=err?'<span style="color:var(--red)">Stopped: '+err+'</span><br>'+msg:(wfStopFlag?'<span>Stopped by you. '+msg+'</span>':'<span style="color:var(--green)">✓ '+msg+'</span>');
 }
 boot();
