@@ -1,4 +1,5 @@
 // Phone waterfall: LeadMagic -> Prospeo -> People Data Labs, every number checked by Trestle Real Contact.
+// Email waterfall (mode "email"): LeadMagic -> Prospeo -> People Data Labs, verified work emails only.
 // Runs on Supabase (Edge Function). API keys live in Supabase secrets, never in the web page.
 //
 // Required secrets (Supabase dashboard -> Edge Functions -> Secrets):
@@ -147,6 +148,96 @@ const PROVIDERS: [string, (c: Contact) => Promise<Found | null>, string][] = [
   ["People Data Labs", pdl, "PDL_API_KEY"],
 ];
 
+// ---------------- Email providers (mode "email") ----------------
+// Each returns a verified work email or null. Throws only on auth / credit problems. All charge only on a find.
+
+const domainOf = (w?: string) =>
+  (w || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[\/?#:]/)[0];
+const goodEmail = (e: unknown) => {
+  const s = typeof e === "string" ? e.trim() : "";
+  return s && !s.includes("*") && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s) && !/\.placeholder@/i.test(s) ? s : "";
+};
+
+async function leadMagicEmail(c: Contact): Promise<string | null> {
+  const body: Record<string, string> = {};
+  const nm = fullName(c);
+  const dom = domainOf(c.website);
+  if (c.first_name) body.first_name = c.first_name;
+  if (c.last_name) body.last_name = c.last_name;
+  if (!c.first_name && nm) body.full_name = nm;
+  if (dom) body.domain = dom;
+  else if (c.company) body.company_name = c.company;
+  if (c.linkedin_url) body.profile_url = c.linkedin_url;
+  if (!c.linkedin_url && !(nm && (dom || c.company))) return null;
+  const r = await call("https://api.leadmagic.io/v1/people/email-finder", {
+    method: "POST",
+    headers: { "X-API-Key": env("LEADMAGIC_API_KEY"), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (r.status === 401 || r.status === 402 || r.status === 403) throw new Error("LeadMagic " + r.status + ": check key / credits");
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => ({}));
+  return j?.status === "valid" ? goodEmail(j?.email) || null : null;
+}
+
+async function prospeoEmail(c: Contact): Promise<string | null> {
+  const data: Record<string, string> = {};
+  if (c.linkedin_url) data.linkedin_url = c.linkedin_url;
+  const nm = fullName(c);
+  if (nm) data.full_name = nm;
+  if (c.website) data.company_website = c.website;
+  if (c.company) data.company_name = c.company;
+  if (!data.linkedin_url && !(nm && (data.company_website || data.company_name))) return null;
+  const r = await call("https://api.prospeo.io/enrich-person", {
+    method: "POST",
+    headers: { "X-KEY": env("PROSPEO_API_KEY"), "Content-Type": "application/json" },
+    body: JSON.stringify({ only_verified_email: true, data }), // no mobile lookup: 1 credit, only if found
+  });
+  const j = await r.json().catch(() => ({}));
+  if (j?.error_code === "INVALID_API_KEY" || j?.error_code === "INSUFFICIENT_CREDITS") throw new Error("Prospeo: " + j.error_code);
+  if (!r.ok || j?.error) return null;
+  const em = j?.person?.email || {};
+  return em.status && em.status !== "VERIFIED" ? null : goodEmail(em.email) || null;
+}
+
+async function pdlEmail(c: Contact): Promise<string | null> {
+  const p = new URLSearchParams({ min_likelihood: "6", required: "work_email" }); // only charged when a work email comes back
+  if (c.linkedin_url) p.set("profile", c.linkedin_url);
+  else {
+    const nm = fullName(c);
+    const co = c.website || c.company;
+    if (!nm || !co) return null;
+    p.set("name", nm);
+    p.set("company", co);
+  }
+  const r = await call("https://api.peopledatalabs.com/v5/person/enrich?" + p.toString(), {
+    headers: { "X-Api-Key": env("PDL_API_KEY") },
+  });
+  if (r.status === 401 || r.status === 402 || r.status === 403) throw new Error("People Data Labs " + r.status + ": check key / credits");
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => ({}));
+  const d = j?.data || {};
+  const pro = Array.isArray(d.emails) ? d.emails.find((e: { type?: string; address?: string }) => e?.type === "professional" && goodEmail(e?.address)) : null;
+  return goodEmail(d.work_email) || (pro ? goodEmail(pro.address) : "") || null;
+}
+
+const EMAIL_PROVIDERS: [string, (c: Contact) => Promise<string | null>, string][] = [
+  ["LeadMagic", leadMagicEmail, "LEADMAGIC_API_KEY"],
+  ["Prospeo", prospeoEmail, "PROSPEO_API_KEY"],
+  ["People Data Labs", pdlEmail, "PDL_API_KEY"],
+];
+
+async function runEmail(c: Contact) {
+  const tried: { provider: string; result: string }[] = [];
+  for (const [name, fn, key] of EMAIL_PROVIDERS) {
+    if (!env(key)) { tried.push({ provider: name, result: "skipped (no API key set)" }); continue; }
+    const em = await fn(c); // throws on bad key / no credits -> run stops
+    if (em) { tried.push({ provider: name, result: em }); return { contact_key: c.contact_key, email: em, email_source: name, tried }; }
+    tried.push({ provider: name, result: "no email" });
+  }
+  return { contact_key: c.contact_key, email: null, email_source: null, tried };
+}
+
 // ---------------- Trestle ----------------
 // If Trestle can't be used (no credits left, bad key, outage), the waterfall KEEPS GOING without it:
 // the first number found is saved as "not checked by Trestle" instead of stopping the run.
@@ -232,7 +323,7 @@ Deno.serve(async (req) => {
   });
   if (!who.ok) return json({ error: "Please sign in to the dashboard first." }, 401);
 
-  let body: { contacts?: Contact[]; skip_trestle?: string };
+  let body: { contacts?: Contact[]; skip_trestle?: string; mode?: string };
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
   const list = (body.contacts || []).filter((c) => c && c.contact_key).slice(0, MAX_BATCH);
 
@@ -245,7 +336,7 @@ Deno.serve(async (req) => {
   async function worker() {
     while (!fatal && next < list.length) {
       const i = next++;
-      try { results[i] = await runOne(list[i]); }
+      try { results[i] = body.mode === "email" ? await runEmail(list[i]) : await runOne(list[i]); }
       catch (e) { fatal = (e as Error).message; }
     }
   }

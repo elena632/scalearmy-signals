@@ -130,10 +130,10 @@ tr.clk{cursor:pointer}tr.clk:hover{background:var(--primary-soft)}tbody tr:last-
     </div>
     <div id="pplStatus" style="margin-top:12px;font-size:13px"></div>
   </div></div>
-  <div class="card"><div class="card-h"><h2>⚡ Step 3 · Automatic phone waterfall</h2></div><div class="card-b">
-    <div class="muted" style="margin-bottom:10px">One click: everyone still missing a phone goes through <b>LeadMagic</b> first. Anyone not found — or whose number <b>Trestle</b> says isn't a real, reachable contact — goes to <b>Prospeo</b>, then <b>People Data Labs</b>. Only Trestle-approved numbers are saved. Best-ranked people go first, and companies that already have 5 phones are skipped.</div>
+  <div class="card"><div class="card-h"><h2>⚡ Step 3 · Automatic phone &amp; email waterfall</h2></div><div class="card-b">
+    <div class="muted" style="margin-bottom:10px">One click: everyone still missing a phone goes through <b>LeadMagic</b> first. Anyone not found — or whose number <b>Trestle</b> says isn't a real, reachable contact — goes to <b>Prospeo</b>, then <b>People Data Labs</b>. Only Trestle-approved numbers are saved. Best-ranked people go first, and companies that already have 5 phones are skipped.<br>Then everyone still missing an <b>email</b> (at every company) goes through LeadMagic → Prospeo → People Data Labs; only verified work emails are saved. Anyone none of them can find gets a placeholder like <b>jane.doe.placeholder@company.com</b> so they can go into HubSpot.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn primary" onclick="runWaterfall()" id="wfBtn">⚡ Run phone waterfall</button>
+      <button class="btn primary" onclick="runWaterfall()" id="wfBtn">⚡ Run waterfall</button>
       <button class="btn" onclick="stopWaterfall()" id="wfStop" style="border:1px solid var(--line);display:none">Stop</button>
       <label class="muted" style="font-size:12.5px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="wfRetry"> Also retry people already run before</label>
     </div>
@@ -909,10 +909,11 @@ function realEmail(e){return isPlaceholderEmail(e)?'':(e||'');}
 function emailDomain(w){var d=(w||'').trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').split(/[\/?#:]/)[0];return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)?d:'';}
 function emailPart(s){return (s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
 function placeholderEmail(name,website){var d=emailDomain(website);if(!d)return '';var nm=splitName(name),parts=[emailPart(nm.first),emailPart(nm.last)].filter(Boolean);if(!parts.length)return '';return parts.concat('placeholder').join('.')+'@'+d;}
-async function fillPlaceholderEmails(){
+// After the email search has tried someone and found nothing, give them a placeholder (keys = contacts just searched).
+async function fillPlaceholderEmails(keys){
   var rows=[],noSite=0;
   companies.forEach(function(c){c.people.forEach(function(p){
-    if(p.email||!p.wf||p.pend)return;           // has an email, not through the waterfall yet, or still mid-check
+    if(p.email||!keys[p.ckey])return;
     var e=placeholderEmail(p.name,c.website);
     if(e)rows.push({contact_key:p.ckey,email:e});else noSite++;
   });});
@@ -921,6 +922,7 @@ async function fillPlaceholderEmails(){
 }
 var WF_BATCH=10,wfStopFlag=false;
 function stopWaterfall(){wfStopFlag=true;var s=document.getElementById('wfStop');if(s){s.disabled=true;s.textContent='Stopping after this batch…';}}
+function wfContact(c,p){var nm=splitName(p.name);return {contact_key:p.ckey,name:p.name,first_name:nm.first,last_name:nm.last,company:c.name,website:c.website||'',linkedin_url:p.li||'',email:realEmail(p.email),pending_phone:p.pend||undefined,pending_source:p.pendSrc||undefined};}
 function waterfallQueue(retry){
   var q=[];
   companies.forEach(function(c){
@@ -928,29 +930,39 @@ function waterfallQueue(retry){
     if(have>=PHONE_CAP)return;
     c.people.filter(function(p){return !p.phone&&(retry||!p.wf||p.pend);})
       .sort(function(a,b){return (a.rank||8)-(b.rank||8);})
-      .forEach(function(p){var nm=splitName(p.name);q.push({co:c.co_key,contact:{contact_key:p.ckey,name:p.name,first_name:nm.first,last_name:nm.last,company:c.name,website:c.website||'',linkedin_url:p.li||'',email:realEmail(p.email),pending_phone:p.pend||undefined,pending_source:p.pendSrc||undefined}});});
+      .forEach(function(p){q.push({co:c.co_key,contact:wfContact(c,p)});});
   });
   return q;
+}
+// Email search: everyone with no email (every company, no 5-phone limit). With "Also retry", placeholders are searched again too.
+function emailQueue(retry){
+  var q=[];
+  companies.forEach(function(c){c.people.forEach(function(p){if(!p.email||(retry&&isPlaceholderEmail(p.email)))q.push({co:c.co_key,contact:wfContact(c,p)});});});
+  return q;
+}
+async function wfCall(payload){
+  var r=await sbFetch('/functions/v1/phone-waterfall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var j=await r.json().catch(function(){return {};});
+  if(!r.ok)throw new Error(j.error||('waterfall service HTTP '+r.status+' — is the phone-waterfall function deployed?'));
+  return j;
 }
 async function runWaterfall(){
   var st=document.getElementById('wfStatus'),btn=document.getElementById('wfBtn'),stop=document.getElementById('wfStop');
   var retry=document.getElementById('wfRetry').checked;
-  var q=waterfallQueue(retry);
-  if(!q.length){var ph0={made:0};try{ph0=await fillPlaceholderEmails();if(ph0.made)await load();}catch(e){}
-    if(ph0.made){st.innerHTML='<span style="color:var(--green)">Nobody left to run. Added a placeholder email for '+ph0.made+' contact'+(ph0.made===1?'':'s')+' the waterfall had already tried.</span>';return;}
-    st.innerHTML='<span style="color:var(--green)">Nobody left to run — everyone has a phone, was already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
-  if(!confirm('Run '+q.length+' contact'+(q.length===1?'':'s')+' through LeadMagic → Prospeo → People Data Labs, with Trestle checking every number?\n\nThis uses paid credits. Providers only charge when they find a number; Trestle charges per check.'))return;
+  var q=waterfallQueue(retry),eq0=emailQueue(retry).length;
+  if(!q.length&&!eq0){st.innerHTML='<span style="color:var(--green)">Nobody left to run — everyone has an email, and everyone has a phone, was already run, or their company already has '+PHONE_CAP+' phones.'+(retry?'':' (Tick “Also retry” to run people again.)')+'</span>';return;}
+  if(!confirm('Run the waterfall?\n\n• Phones: '+q.length+' contact'+(q.length===1?'':'s')+' through LeadMagic → Prospeo → People Data Labs, Trestle checking every number.\n• Emails: about '+eq0+' contact'+(eq0===1?'':'s')+' with no email through LeadMagic → Prospeo → People Data Labs. Anyone still without one gets a placeholder (name.placeholder@company).\n\nThis uses paid credits. Providers only charge when they find something; Trestle charges per check.'))return;
   btn.disabled=true;wfStopFlag=false;stop.style.display='';stop.disabled=false;stop.textContent='Stop';
   var phonesAt={};companies.forEach(function(c){phonesAt[c.co_key]=c.people.filter(function(p){return p.phone;}).length;});
   var bySrc={},done=0,found=0,emails=0,rejected=0,pending=0,unchecked=0,trestleDown='',err='';
+  var eBySrc={},eDone=0,eFound=0,eq=[],searched={},ph={made:0,noSite:0};
   try{
+    // ---- 1) phones ----
     for(var i=0;i<q.length&&!wfStopFlag;i+=WF_BATCH){
       var batch=q.slice(i,i+WF_BATCH).filter(function(x){return phonesAt[x.co]<PHONE_CAP;});
       if(!batch.length)continue;
-      st.textContent='Running '+(i+1)+'–'+Math.min(i+WF_BATCH,q.length)+' of '+q.length+'… found '+found+' real numbers so far.';
-      var r=await sbFetch('/functions/v1/phone-waterfall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contacts:batch.map(function(x){return x.contact;}),skip_trestle:trestleDown||undefined})});
-      var j=await r.json().catch(function(){return {};});
-      if(!r.ok)throw new Error(j.error||('waterfall service HTTP '+r.status+' — is the phone-waterfall function deployed?'));
+      st.textContent='Phones: running '+(i+1)+'–'+Math.min(i+WF_BATCH,q.length)+' of '+q.length+'… found '+found+' real numbers so far.';
+      var j=await wfCall({contacts:batch.map(function(x){return x.contact;}),skip_trestle:trestleDown||undefined});
       var coOf={};batch.forEach(function(x){coOf[x.contact.contact_key]=x.co;});
       var now=new Date().toISOString(),rows=[];
       (j.results||[]).forEach(function(res){
@@ -967,18 +979,37 @@ async function runWaterfall(){
       if(j.trestle_down&&!trestleDown){trestleDown=j.trestle_down;}
       if(j.error){err=j.error;break;}
     }
+    // ---- 2) emails (fresh list, so emails found during the phone search aren't paid for twice) ----
+    if(!err&&!wfStopFlag){
+      await load();
+      eq=emailQueue(retry);
+      for(var k=0;k<eq.length&&!wfStopFlag;k+=WF_BATCH){
+        var eb=eq.slice(k,k+WF_BATCH);
+        st.textContent='Emails: running '+(k+1)+'–'+Math.min(k+WF_BATCH,eq.length)+' of '+eq.length+'… found '+eFound+' emails so far.';
+        var ej=await wfCall({mode:'email',contacts:eb.map(function(x){return x.contact;})});
+        var erows=[];
+        (ej.results||[]).forEach(function(res){
+          eDone++;searched[res.contact_key]=1;
+          if(res.email){eFound++;eBySrc[res.email_source]=(eBySrc[res.email_source]||0)+1;erows.push({contact_key:res.contact_key,email:res.email});}
+        });
+        if(erows.length)await sbWrite('contacts',erows,'contact_key');
+        if(ej.error){err=ej.error;break;}
+      }
+    }
   }catch(e){err=e.message;if(/failed to fetch|load failed|networkerror/i.test(err))err='could not reach the "phone-waterfall" function in Supabase — check it is deployed under exactly that name.';if(/waterfall_|phone_grade|phone_activity|phone_line_type|phone_pending/.test(err))err+=' — run supabase/waterfall_columns.sql in the Supabase SQL Editor once.';}
+  // ---- 3) placeholders, only for people all three email tools just tried ----
+  if(eDone){try{await load();ph=await fillPlaceholderEmails(searched);}catch(e){ph.err=e.message;}}
   var srcTxt=Object.keys(bySrc).map(function(k){return k+' '+bySrc[k];}).join(', ')||'none';
-  try{if(done)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done,result:found+' phones ('+srcTxt+')'+(unchecked?', '+unchecked+' not Trestle-checked':'')+', '+rejected+' rejected by Trestle'+(emails?', '+emails+' emails':'')}],'id');}catch(e){}
+  var eSrcTxt=Object.keys(eBySrc).map(function(k){return k+' '+eBySrc[k];}).join(', ')||'none';
+  try{if(done||eDone)await sbWrite('import_log',[{log_date:new Date().toISOString().slice(0,10),step:'Waterfall',file_name:'(automatic)',tool:'LeadMagic → Prospeo → PDL + Trestle',rows:done+eDone,result:found+' phones ('+srcTxt+')'+(unchecked?', '+unchecked+' not Trestle-checked':'')+', '+rejected+' rejected by Trestle, '+(emails+eFound)+' emails ('+eSrcTxt+(emails?', '+emails+' during phone search':'')+'), '+ph.made+' placeholders'}],'id');}catch(e){}
   btn.disabled=false;stop.style.display='none';
   await load();
-  var ph={made:0,noSite:0};
-  try{ph=await fillPlaceholderEmails();if(ph.made)await load();}catch(e){ph.err=e.message;}
-  var phTxt=ph.made?' Added a placeholder email for '+ph.made+' contact'+(ph.made===1?'':'s')+' still without one (name.placeholder@company).':'';
-  if(ph.noSite)phTxt+=' '+ph.noSite+' still have no email because their company has no website.';
-  if(ph.err)phTxt+=' Couldn\'t add placeholder emails: '+ph.err+'.';
-  var msg='Ran '+done+' of '+q.length+' contacts. Found <b>'+found+'</b> phone number'+(found===1?'':'s')+' ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(unchecked?' <b>'+unchecked+' of them were saved without a Trestle check</b>'+(trestleDown?' ('+trestleDown+')':' (Trestle didn\'t answer in time)')+'.':'')+(emails?' Also filled '+emails+' missing email'+(emails===1?'':'s')+'.':'')+(pending?' '+pending+' number'+(pending===1?' was':'s were')+' found but not checked yet — '+(pending===1?'it':'they')+' will be checked first next run (no extra provider cost).':'')+phTxt;
-  st.innerHTML=err?'<span style="color:var(--red)">Stopped: '+err+'</span><br>'+msg:(wfStopFlag?'<span>Stopped by you. '+msg+'</span>':'<span style="color:var(--green)">✓ '+msg+'</span>');
+  var msg='<b>Phones:</b> ran '+done+' of '+q.length+' contacts, found <b>'+found+'</b> ('+srcTxt+').'+(rejected?' '+rejected+' had numbers Trestle rejected and nothing better was found.':'')+(unchecked?' <b>'+unchecked+' of them were saved without a Trestle check</b>'+(trestleDown?' ('+trestleDown+')':' (Trestle didn\'t answer in time)')+'.':'')+(pending?' '+pending+' number'+(pending===1?' was':'s were')+' found but not checked yet — '+(pending===1?'it':'they')+' will be checked first next run (no extra provider cost).':'')
+    +'<br><b>Emails:</b> '+(eq.length?'searched '+eDone+' of '+eq.length+', found <b>'+eFound+'</b> ('+eSrcTxt+').':'not run.')+(emails?' Plus '+emails+' found during the phone search.':'')
+    +(ph.made?' Added a placeholder email for '+ph.made+' contact'+(ph.made===1?'':'s')+' still without one (name.placeholder@company).':'')
+    +(ph.noSite?' '+ph.noSite+' still have no email because their company has no website.':'')
+    +(ph.err?' Couldn\'t add placeholder emails: '+ph.err+'.':'');
+  st.innerHTML=err?'<span style="color:var(--red)">Stopped: '+err+'</span><br>'+msg:(wfStopFlag?'<span>Stopped by you.<br>'+msg+'</span>':'<span style="color:var(--green)">✓ '+msg+'</span>');
 }
 boot();
 </script></body></html>
